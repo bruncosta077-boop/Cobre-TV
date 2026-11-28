@@ -18,7 +18,32 @@ data class DesktopTrack(
     val year: Int,
     val durationSeconds: Long,
     val trackNumber: Int,
+    val genre: String = "",
+    val format: String = "",
+    val codec: String = "",
+    val bitrateKbps: Int = 0,
+    val sampleRateHz: Int = 0,
+    val bitDepth: Int = 0,
+    val lossless: Boolean = false,
+    val hiRes: Boolean = false,
+    val qualitySpec: String = "",
 )
+
+val DesktopTrack.qualityLabel: String
+    get() {
+        val container = format.trim().uppercase()
+        val codecName = codec.trim().uppercase()
+        val fileType = if (container == "M4A" && codecName in setOf("ALAC", "AAC")) "$codecName (M4A)"
+            else container.ifBlank { codecName }
+        val details = qualitySpec.trim().ifBlank {
+            buildList {
+                if (lossless && bitDepth > 0) add("$bitDepth bit")
+                if (sampleRateHz > 0) add("${sampleRateHz / 1000.0} kHz")
+                if (!lossless && bitrateKbps > 0) add("$bitrateKbps kbps")
+            }.joinToString(" · ")
+        }
+        return listOf(fileType, details).filter(String::isNotBlank).joinToString(" · ")
+    }
 
 data class DesktopAlbum(val id: String, val title: String, val artist: String, val tracks: List<DesktopTrack>) {
     val coverTrackId: Int get() = tracks.first().id
@@ -83,6 +108,15 @@ class DesktopLibraryRepository {
                         year = row.optInt("year").coerceAtLeast(0),
                         durationSeconds = row.optLong("durationSeconds").coerceAtLeast(0),
                         trackNumber = row.optInt("trackNumber").coerceAtLeast(0),
+                        genre = row.optString("genre").takeUnless { it == "null" }.orEmpty(),
+                        format = row.optString("format").takeUnless { it == "null" }.orEmpty(),
+                        codec = row.optString("codec").takeUnless { it == "null" }.orEmpty(),
+                        bitrateKbps = row.optInt("bitrateKbps").coerceAtLeast(0),
+                        sampleRateHz = row.optInt("sampleRateHz").coerceAtLeast(0),
+                        bitDepth = row.optInt("bitDepth").coerceAtLeast(0),
+                        lossless = row.optBoolean("lossless"),
+                        hiRes = row.optBoolean("hiRes"),
+                        qualitySpec = row.optString("qualitySpec").takeUnless { it == "null" }.orEmpty(),
                     ))
                 }
             }

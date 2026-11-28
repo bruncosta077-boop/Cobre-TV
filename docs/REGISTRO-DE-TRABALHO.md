@@ -1,5 +1,13 @@
 # Registro de trabalho — Cobre TV
 
+## 2026-11-28 — qualidade de áudio recebida do Desktop 0.8.4-rc.1
+
+- Passei a ler campos opcionais de formato, codec, bitrate, taxa de amostragem, profundidade, lossless/Hi-Res e texto de qualidade no catálogo do Desktop.
+- O player apresenta um rótulo técnico discreto para a faixa atual. Quando o Desktop fornece o codec, M4A pode distinguir ALAC de AAC; com Desktop antigo ou tags ausentes, a faixa toca sem mostrar qualidade inventada.
+- Adicionei testes para saídas FLAC/Hi-Res, MP3 e catálogo antigo sem campos novos.
+- A mudança depende também do Cobre Desktop 3.19.3 para dados completos. Os campos são aditivos, então bibliotecas/conexões existentes continuam compatíveis.
+- 16 testes unitários, lint e `assembleDebug` passaram. APK local: 12.542.191 bytes; SHA-256 `197EDF709B4B5D7C89F49F0B085592EF4C82CCF18C6B3E645979098CEA19559F`. Falta a instalação física porque a TV está desligada e a publicação conjunta dos pacotes.
+
 ## 2026-11-28 — player de TV, letras e perfil da banda 0.8.3-rc.1
 
 - A TV está conectada por ADB; a instalação da versão 0.8.3 e a conferência final de cada tela serão concluídas após o build final.

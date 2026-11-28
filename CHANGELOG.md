@@ -1,5 +1,12 @@
 # Histórico de versões — Cobre TV
 
+## 0.8.4-rc.1 — qualidade da faixa vinda do Desktop
+
+- O player mostra o formato/codec e a qualidade informados pelo Desktop (por exemplo, FLAC · 24 bit · 96 kHz, MP3 · 320 kbps ou ALAC (M4A)).
+- O Desktop envia esses dados pela API autorizada da biblioteca; o Server continua sem transportar mídia. Caminhos locais do computador não são enviados.
+- Se a TV estiver conectada a um Desktop antigo, a reprodução continua normalmente sem inventar informações técnicas.
+- 16 testes unitários, lint e build Android passaram localmente. A instalação/conferência física depende da TV voltar a ficar ligada.
+
 ## 0.8.3-rc.1 — player em tela própria, letras e perfil de artista
 
 - A grade mostra até oito capas por fileira em uma TV 1080p típica, com cards menores e foco do D-pad calculado conforme a quantidade real de colunas.

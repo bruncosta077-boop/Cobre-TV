@@ -487,6 +487,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                 album = currentAlbumTitle,
                 cover = playerCover,
                 albumInfo = selectedAlbum,
+                qualityLabel = currentTrack?.qualityLabel.orEmpty(),
                 positionMs = playerPositionMs,
                 durationMs = playerDurationMs,
                 lyrics = lyrics,
@@ -970,6 +971,7 @@ private fun NowPlayingPage(
     album: String,
     cover: android.graphics.Bitmap?,
     albumInfo: DesktopAlbum?,
+    qualityLabel: String,
     positionMs: Long,
     durationMs: Long,
     lyrics: TvLyrics?,
@@ -1002,6 +1004,7 @@ private fun NowPlayingPage(
                     Column(Modifier.weight(1.18f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
                         Text(title.ifBlank { "Nada tocando" }, color = TextPrimary, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text("$artist · $album${year?.let { " · $it" } ?: ""}", color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (qualityLabel.isNotBlank()) Text(qualityLabel, color = Copper2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(18.dp))
                         if (lyricsEnabled) LyricsPanel(lyrics, lyricsLoading, positionMs, Modifier.weight(1f).fillMaxWidth())
                         else Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Ative a busca de letras nas Configurações.", color = Muted) }
@@ -1038,6 +1041,7 @@ private fun NowPlayingPage(
                     Text(title.ifBlank { "Nada tocando" }, color = TextPrimary, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(artist, color = Muted, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(album + (year?.let { " · $it" } ?: ""), color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (qualityLabel.isNotBlank()) Text(qualityLabel, color = Copper2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(14.dp))
                 }
                 PlayerControls(player, positionMs, duration, playing, Modifier.fillMaxWidth())
