@@ -29,7 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusGroup
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -729,7 +729,7 @@ fun AlbumTile(album: DesktopAlbum, origin: String, grantToken: String, repositor
         value = repository.loadCover(origin, album.coverTrackId, grantToken)
     }
     Column(modifier) {
-        Surface(
+        androidx.tv.material3.Surface(
             onClick = onClick,
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
@@ -749,10 +749,10 @@ fun AlbumTile(album: DesktopAlbum, origin: String, grantToken: String, repositor
 
 @Composable
 private fun ArtistInfoCard(info: ArtistInfo?, loading: Boolean, modifier: Modifier = Modifier) {
-    androidx.tv.material3.Surface(
+    androidx.compose.material3.Surface(
+        color = Panel,
         modifier = modifier.height(104.dp),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
-        colors = ClickableSurfaceDefaults.colors(containerColor = Panel, focusedContainerColor = Panel),
+        shape = RoundedCornerShape(12.dp),
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center) {
             when {
