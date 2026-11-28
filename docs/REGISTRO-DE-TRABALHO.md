@@ -1,5 +1,18 @@
 # Registro de trabalho — Cobre TV
 
+## 2026-11-28 — player de TV, letras e perfil da banda 0.8.3-rc.1
+
+- A TV está conectada por ADB; a instalação da versão 0.8.3 e a conferência final de cada tela serão concluídas após o build final.
+- Reduzi mais a grade (oito colunas em 1080p) e corrigi o salto do foco D-pad com base na largura/colunas disponíveis.
+- Criei tela própria “Tocando agora”, com capa dimensionada para a TV ou vinil rotativo enquanto toca, progresso buscável, tempo e anterior/pausar/próxima. O mini player abre esta tela.
+- Adicionei um Modo cinema de tela inteira com fundo discreto baseado na capa, letras sincronizadas e controles de reprodução acessíveis por D-pad.
+- A letra é buscada no LRCLIB por artista/faixa/álbum e duração; letras sincronizadas acompanham a posição. Busca é opcional, com timeout e cache temporário; nenhuma mídia é enviada. Letra sem marcação de tempo é exibida sem sincronização inventada.
+- Adicionei perfil explícito “Ver perfil da banda”, com resumo Wikipedia, álbuns locais e faixas do Desktop. O botão Voltar retorna à tela anterior.
+- Dividi Configurações em grupos de navegação (Experiência, Conexão e Aplicativo) e páginas para Aparência, Reprodução (aleatório/repetição), Letras, Conta, Computador, Acesso remoto e Sobre/atualizações. Letras podem ser desligadas; adicionada versão/notas e link para releases.
+- EQ paramétrico, ReplayGain, VU/espectro e formato/sample rate ainda não são exibidos: a TV não recebe amostras de áudio/metadados técnicos da API atual do Desktop. Mantive-os como trabalho futuro real em vez de colocar informação falsa.
+- Testes unitários, lint e montagem do APK passaram localmente após as últimas alterações. O APK foi gerado; a TV foi desligada durante este trabalho, então a conferência física por D-pad/instalação foi adiada até ela voltar a ficar ligada.
+- Ação de publicação: enviar código, changelog e APK 0.8.3-rc.1 ao GitHub.
+
 ## 2026-11-28 — navegação da biblioteca e contexto de artista 0.8.2-rc.1
 
 - Compactei a grade e deixei a faixa do player acessível antes da biblioteca, com foco do controle direcionado da primeira fileira para os controles.

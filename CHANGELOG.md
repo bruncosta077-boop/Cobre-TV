@@ -1,5 +1,17 @@
 # Histórico de versões — Cobre TV
 
+## 0.8.3-rc.1 — player em tela própria, letras e perfil de artista
+
+- A grade mostra até oito capas por fileira em uma TV 1080p típica, com cards menores e foco do D-pad calculado conforme a quantidade real de colunas.
+- O mini player abre uma tela de reprodução própria, sem a grade atrás. A capa agora tem limite de tamanho para manter faixa, progresso e controles visíveis; anterior, pausar e próxima ficam em uma posição consistente.
+- Adiciona um Modo cinema de tela inteira, com arte de fundo discreta, letra sincronizada e controles grandes próprios para o controle remoto. O modo vinil gira enquanto a música toca.
+- Letras LRCLIB podem ser ligadas/desligadas em Configurações; a busca é sob demanda, não bloqueante e usa apenas metadados da faixa, sem enviar áudio.
+- Cada álbum tem uma ação explícita “Ver perfil da banda”. O perfil apresenta uma breve biografia da Wikipedia, outros álbuns locais e faixas da biblioteca do Desktop; Voltar do controle retorna à tela anterior.
+- Configurações agora têm navegação lateral agrupada em Experiência, Conexão e Aplicativo. Reprodução (aleatório/repetição), Letras, Aparência, Conta, Computador, Acesso remoto e Sobre/atualizações ficam em seções próprias.
+- A seção Sobre mostra versão e resumo desta versão, com acesso às páginas de releases. Android exige confirmação do usuário para instalar APK; a atualização no app ainda depende de uma assinatura estável e release assinada.
+- Equalizador paramétrico, ReplayGain, visualizer/VU e metadados técnicos de codec não são simulados. A API atual do Desktop não entrega esses dados à TV; ficam como integração futura real.
+- Validação local: testes unitários, lint e APK Android passaram. A instalação/conferência física fica pendente porque a TV foi desligada durante o trabalho.
+
 ## 0.8.2-rc.1 — navegação de TV mais leve e informações do artista
 
 - Reduz a grade para mais capas menores, com títulos compactos e uma área principal menos carregada.
