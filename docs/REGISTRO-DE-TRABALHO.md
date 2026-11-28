@@ -6,7 +6,8 @@
 - Selecionar um álbum abre detalhes em vez de começar a música; a tela mostra resumo do artista antes das faixas, permite tocar o álbum inteiro ou iniciar em uma faixa e oferece outros álbuns do mesmo artista que já existem na biblioteca do Desktop.
 - A apresentação consulta a API de resumo da Wikipedia sob demanda, tenta português e inglês, guarda resultados por sete dias e não impede o uso se a rede externa estiver indisponível. Não envia dados da biblioteca para a Wikipedia além do nome do artista consultado.
 - O botão Voltar do controle retorna dos detalhes à biblioteca.
-- Validação local ainda não concluída: o computador está usando Java 25, mas o projeto exige JDK 17. A validação do build, testes e lint será feita no GitHub Actions antes de considerar o pacote publicável.
+- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram localmente com JDK 17 e Android SDK. O teste do parser usa `org.json` real no JVM, em vez do stub Android que fazia o teste falhar.
+- A primeira execução no GitHub Actions revelou os imports/componentes inválidos e uma falha de teste; foram corrigidos. A validação CI do commit final segue pendente.
 - VU, espectro, letras, vinil animado, equalizador paramétrico e ReplayGain continuam fora deste pacote; não foram simulados como recursos funcionais.
 
 ## 2026-11-28 — QR, Tailscale direto e identidade Cobre 0.8.1-rc.1

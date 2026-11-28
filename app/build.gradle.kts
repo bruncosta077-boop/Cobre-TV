@@ -32,5 +32,6 @@ dependencies {
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    testImplementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")
 }
