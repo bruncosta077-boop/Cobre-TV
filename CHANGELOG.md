@@ -9,8 +9,8 @@
 - Endereços HTTP sem porta recebem automaticamente a porta correta: `8080` para o Server e `8787` para o Desktop. A conexão por Tailscale continua aceitando um único IP/nome e derivando os dois serviços; HTTP público segue bloqueado.
 - A TV explica separadamente falhas de permissão e o caso em que o Desktop não alcança o Server. A descoberta local continua como caminho automático; não há relay de áudio fora da VPN.
 - Reúne tema e conexão dentro das Configurações (engrenagem); a tela principal mantém biblioteca e reprodução sem ações de aparência espalhadas.
-- APK instalado em uma Android TV real. A TV alcançou o Server na rede local (`/health` 200) e o Desktop respondeu na porta 8787 (401 sem token, comportamento esperado). A conexão por Tailscale não foi alcançada pela TV neste aparelho; a autorização completa da biblioteca ainda depende de um pedido aprovado.
-- Testes unitários, lint e build passaram. O fluxo completo após aprovação ainda não foi confirmado; esta RC não declara a conexão ponta a ponta concluída.
+- APK instalado em uma Android TV real. Após reiniciar, restaurou a sessão aprovada e mostrou 463 álbuns/4.610 faixas, com estado de reprodução direto do Desktop. Na rede local, `/health` do Server respondeu 200; o teste de Tailscale expirou neste aparelho, então o acesso fora de casa segue pendente.
+- Testes unitários, lint, build e execução real da biblioteca local passaram. O pareamento inicial por QR e a nova aprovação ainda não foram repetidos do zero nesta RC.
 
 ## 0.8.0-rc.1 — reprodução em segundo plano
 

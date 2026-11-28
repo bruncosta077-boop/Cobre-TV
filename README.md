@@ -14,6 +14,7 @@ Aplicativo em **protótipo — versão 0.8.1-rc.1** para Android TV e Google TV.
 - `MediaSessionService` mantém a reprodução em segundo plano e oferece metadados/controles compatíveis com o sistema e controles de mídia.
 - Ícone e banner Cobre incluídos nos recursos do Android.
 - Tela única de Conexões para configurar Server, conta Cobre ID, Desktop local/remoto e autorização.
+- Configuração do Server, Desktop e tema fica na engrenagem; a tela principal mantém só biblioteca e reprodução. Endereços digitados sem porta recebem automaticamente a porta do serviço.
 - Configuração do Server e Desktop por HTTPS, IP privado na rede local ou Tailscale IPv4/MagicDNS; HTTP para endereços públicos é bloqueado.
 - Pareamento Cobre ID: solicita código curto à API, apresenta-o na TV, aguarda aprovação autenticada em outro Cobre e resgata uma única sessão.
 - Lista os Desktops registrados na conta, permite informar o endereço local e solicita escopos de biblioteca, streaming e controle. O Desktop precisa aprovar a TV.
@@ -26,7 +27,8 @@ Aplicativo em **protótipo — versão 0.8.1-rc.1** para Android TV e Google TV.
 
 - Validar descoberta local, pareamento, autorização, capas, reprodução, troca de faixa, renovação de tokens e acesso Tailscale em Android TV/Google TV físico. A busca mDNS requer Desktop 3.13.0 ou posterior.
 - Validar em TV física a continuidade em segundo plano, controles do sistema, troca de faixa e interrupções de rede; implementar retomada após troca de rede e navegação detalhada por faixa.
-- Testar o fluxo com instalações reais do Cobre Server, Desktop e Mobile; compilação sozinha não comprova a conexão entre aparelhos.
+- No Mi TV testado, sessão já aprovada foi restaurada e mostrou 463 álbuns/4.610 faixas após reiniciar. Ainda falta repetir o primeiro pareamento por QR e aprovação desde o início.
+- O caminho por Tailscale expirou neste aparelho; acesso fora de casa ainda precisa de configuração do Tailscale na própria TV e validação ponta a ponta.
 - Criar assinatura estável e release instalável depois de validar a migração e a atualização em uma TV real.
 
 ## Compilar

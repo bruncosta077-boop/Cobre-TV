@@ -8,7 +8,7 @@
 - A paleta acompanha a escolha escura/clara, salva na TV; a cor de destaque vem da capa em reprodução e volta ao cobre da marca quando o player está parado.
 - O Server usa a porta padrão 8080 e o Desktop 8787 quando o usuário fornece só o host, eliminando erro de tentativa na porta 80. Nomes/portas customizados continuam preservados.
 - Quando a validação do grant falha com HTTP 503, a TV diferencia Server inalcançável de permissão revogada/fora do escopo e orienta a recuperação.
-- Testes unitários, lint e build passaram. A TV abriu e exibiu o erro real durante a sessão; o pareamento pós-aprovação ainda precisa de validação após instalar este pacote.
+- Testes unitários, lint e build passaram. Instalei este APK na Mi TV; a sessão aprovada foi restaurada, 463 álbuns/4.610 faixas apareceram e o player indicou reprodução direta do Desktop. Na rede local o Server respondeu 200 e o Desktop respondeu na 8787; o teste do IP Tailscale expirou. O pareamento inicial por QR e aprovação ainda não foram repetidos do zero.
 
 ## 2026-11-28 — corrigir tema visual e densidade do painel 0.8.1-rc.1
 
@@ -31,7 +31,7 @@
 - Adicionei testes unitários para a validação de endereços e atualizei o CI para executar testes, lint e build.
 - `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram localmente; 3 testes unitários passaram. Permanecem avisos informativos de target/dependências/banner no lint.
 - APK debug gerado: 10.951.794 bytes, SHA-256 `B7A9B30D9D962CA4E36F647B677A7D0431B6C849CCE756BBD03EF4C8B46FB429`.
-- Pendente: validação física da rede/stream em Android TV ou Google TV. A versão RC não é release assinada.
+- O teste físico de rede e biblioteca local foi realizado em Android TV. Ainda falta validar primeiro pareamento por QR, reprodução iniciada após aprovação nova e acesso por Tailscale. A versão RC não é release assinada.
 
 ## 2026-11-22 — serialização da renovação Cobre ID 0.6.0
 
