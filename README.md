@@ -6,6 +6,8 @@ O código do Cobre é proprietário e está disponível publicamente para inspe�
 
 Aplicativo em **protótipo — versão 0.8.4-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um único endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. Não é preciso digitar portas: o app completa `8080` para o Server e `8787` para o Desktop quando o endereço é informado sem porta. Com aprovação no Desktop, reproduz áudio diretamente pela rede local ou Tailscale, mantém o player em serviço de mídia Android e informa presença e métricas agregadas ao Cobre Server. A biblioteca usa capas compactas; selecionar álbum abre um perfil da banda e sua lista de faixas. O player dedicado limita o tamanho da capa e mantém os controles acessíveis; inclui modo cinema para TV, modo vinil e letras LRCLIB sincronizadas quando disponíveis. Configurações ficam separadas por grupo e categoria na engrenagem, incluindo reprodução e letras.
 
+**[Baixar Cobre TV 0.8.4-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.8.4-rc.1/Cobre-TV-0.8.4-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.8.4-rc.1)
+
 ## O que existe hoje
 
 - Manifesto para Android TV, navegação por controle remoto e banner de início.

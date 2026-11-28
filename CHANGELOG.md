@@ -5,7 +5,7 @@
 - O player mostra o formato/codec e a qualidade informados pelo Desktop (por exemplo, FLAC · 24 bit · 96 kHz, MP3 · 320 kbps ou ALAC (M4A)).
 - O Desktop envia esses dados pela API autorizada da biblioteca; o Server continua sem transportar mídia. Caminhos locais do computador não são enviados.
 - Se a TV estiver conectada a um Desktop antigo, a reprodução continua normalmente sem inventar informações técnicas.
-- 16 testes unitários, lint e build Android passaram localmente. A instalação/conferência física depende da TV voltar a ficar ligada.
+- 16 testes unitários, lint, build Android e CI passaram. APK publicado no [GitHub Release 0.8.4-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.8.4-rc.1); instalação/conferência física depende da TV voltar a ficar ligada.
 
 ## 0.8.3-rc.1 — player em tela própria, letras e perfil de artista
 

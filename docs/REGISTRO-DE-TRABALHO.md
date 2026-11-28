@@ -6,7 +6,7 @@
 - O player apresenta um rótulo técnico discreto para a faixa atual. Quando o Desktop fornece o codec, M4A pode distinguir ALAC de AAC; com Desktop antigo ou tags ausentes, a faixa toca sem mostrar qualidade inventada.
 - Adicionei testes para saídas FLAC/Hi-Res, MP3 e catálogo antigo sem campos novos.
 - A mudança depende também do Cobre Desktop 3.19.3 para dados completos. Os campos são aditivos, então bibliotecas/conexões existentes continuam compatíveis.
-- 16 testes unitários, lint e `assembleDebug` passaram. APK local: 12.542.191 bytes; SHA-256 `197EDF709B4B5D7C89F49F0B085592EF4C82CCF18C6B3E645979098CEA19559F`. Falta a instalação física porque a TV está desligada e a publicação conjunta dos pacotes.
+- 16 testes unitários, lint, `assembleDebug` e CI (run [46182173781](https://github.com/bruncosta077-boop/Cobre-TV/actions/runs/46182173781)) passaram. APK publicado no [GitHub Release 0.8.4-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.8.4-rc.1), 12.542.191 bytes; SHA-256 `197EDF709B4B5D7C89F49F0B085592EF4C82CCF18C6B3E645979098CEA19559F`. Falta a instalação física porque a TV está desligada.
 
 ## 2026-11-28 — player de TV, letras e perfil da banda 0.8.3-rc.1
 
