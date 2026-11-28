@@ -4,6 +4,21 @@ import java.net.URI
 
 /** Allows cleartext HTTP only on a private LAN or inside a Tailscale tailnet. */
 internal object TvNetworkEndpoint {
+    fun normalizeServer(raw: String): String = normalizeWithDefaultPort(raw, "Cobre Server", 8080)
+
+    fun normalizeDesktop(raw: String): String = normalizeWithDefaultPort(raw, "Cobre Desktop", 8787)
+
+    fun tailscaleOrigins(rawHost: String): Pair<String, String> {
+        val host = rawHost.trim().lowercase().trimEnd('.')
+        require(host.isNotBlank() && !host.contains("://") && !host.contains('/') && !host.contains('@') && !host.contains('?') && !host.contains('#')) {
+            "Informe somente o IP 100.x ou o nome MagicDNS do Tailscale."
+        }
+        require(isTailscaleIpv4(host) || isTailscaleMagicDns(host)) {
+            "Este endereço não parece ser do Tailscale. Use o IP 100.x ou o nome terminado em .ts.net."
+        }
+        return "http://$host:8080" to "http://$host:8787"
+    }
+
     fun normalize(raw: String, serviceName: String): String {
         val value = raw.trim().trimEnd('/')
         if (value.isBlank()) return ""
@@ -20,6 +35,14 @@ internal object TvNetworkEndpoint {
         if (scheme == "http" && !isAllowedHttpHost(host)) {
             throw IllegalArgumentException("Por segurança, HTTP só é aceito na rede local ou pela VPN Tailscale.")
         }
+        return value
+    }
+
+    private fun normalizeWithDefaultPort(raw: String, serviceName: String, defaultPort: Int): String {
+        val value = normalize(raw, serviceName)
+        if (value.isBlank()) return value
+        val uri = URI(value)
+        if (uri.scheme.equals("http", ignoreCase = true) && uri.port == -1) return "$value:$defaultPort"
         return value
     }
 

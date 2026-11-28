@@ -17,7 +17,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class TvPairingChallenge(val deviceCode: String, val userCode: String, val expiresInSeconds: Long, val intervalSeconds: Long)
+data class TvPairingChallenge(val deviceCode: String, val userCode: String, val expiresInSeconds: Long, val intervalSeconds: Long, val expiresAt: Long)
 data class TvAccountSession(val email: String, val deviceName: String)
 data class TvDesktopHost(val id: String, val name: String, val online: Boolean)
 data class TvDesktopGrant(val id: String, val token: String, val expiresAt: Long, val consentExpiresAt: Long)
@@ -29,7 +29,7 @@ class TvIdRepository(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("cobre-tv-id", Context.MODE_PRIVATE)
     private var accessToken: String? = null
     private var accessTokenExpiresAt = 0L
-    val serverUrl: String get() = prefs.getString("server_url", "").orEmpty()
+    val serverUrl: String get() = normalizeUrl(prefs.getString("server_url", "").orEmpty())
     val isConnected: Boolean get() = !readRefreshToken().isNullOrBlank()
     val savedEmail: String get() = prefs.getString("email", "").orEmpty()
     val desktopOrigin: String get() = prefs.getString("desktop_origin", "").orEmpty()
@@ -109,7 +109,8 @@ class TvIdRepository(context: Context) {
         if (code.length !in 40..60 || !userCode.matches(Regex("[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}"))) {
             throw TvIdException("O servidor retornou um código de pareamento inválido.")
         }
-        TvPairingChallenge(code, userCode, response.optLong("expiresIn", 600L).coerceIn(30L, 900L), response.optLong("interval", 5L).coerceIn(2L, 30L))
+        val expiresIn = response.optLong("expiresIn", 600L).coerceIn(30L, 900L)
+        TvPairingChallenge(code, userCode, expiresIn, response.optLong("interval", 5L).coerceIn(2L, 30L), System.currentTimeMillis() + expiresIn * 1000L)
     }
 
     suspend fun awaitApproval(challenge: TvPairingChallenge): TvAccountSession = withContext(Dispatchers.IO) {
@@ -218,12 +219,12 @@ class TvIdRepository(context: Context) {
     }
 
     private fun normalizeUrl(raw: String): String {
-        return try { TvNetworkEndpoint.normalize(raw, "Cobre Server") }
+        return try { TvNetworkEndpoint.normalizeServer(raw) }
         catch (error: IllegalArgumentException) { throw TvIdException(error.message ?: "Endereço do Cobre Server inválido.") }
     }
 
     private fun normalizeDesktopOrigin(raw: String): String {
-        return try { TvNetworkEndpoint.normalize(raw, "Cobre Desktop") }
+        return try { TvNetworkEndpoint.normalizeDesktop(raw) }
         catch (error: IllegalArgumentException) { throw TvIdException(error.message ?: "Endereço do Desktop inválido.") }
     }
 

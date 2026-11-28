@@ -4,13 +4,14 @@ O código do Cobre é proprietário e está disponível publicamente para inspe�
 
 ![Banner do Cobre TV](app/src/main/res/drawable/banner.png)
 
-Aplicativo em **protótipo — versão 0.7.0-rc.1** para Android TV e Google TV. A TV entra no Cobre ID, encontra computadores automaticamente na rede local ou usa o endereço manual, pede autorização por aparelho e carrega a biblioteca real. Com a aprovação no Desktop, reproduz o áudio diretamente pela rede local ou por Tailscale e informa presença e métricas agregadas de stream ao Cobre Server.
+Aplicativo em **protótipo — versão 0.8.1-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um único endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. Não é preciso digitar portas: o app completa `8080` para o Server e `8787` para o Desktop quando o endereço é informado sem porta. Com aprovação no Desktop, reproduz áudio diretamente pela rede local ou Tailscale, mantém o player em serviço de mídia Android e informa presença e métricas agregadas ao Cobre Server. A interface oferece tema claro/escuro e acompanha a cor da capa tocando; ícone, tipografia e paleta seguem a identidade do Desktop, com layout adaptado ao controle remoto.
 
 ## O que existe hoje
 
 - Manifesto para Android TV, navegação por controle remoto e banner de início.
 - Interface para controle remoto com grade da biblioteca real, capas/metadados carregados do Desktop e barra de reprodução.
 - Media3 ExoPlayer reproduz as faixas do álbum selecionado, com fila do álbum e controles anterior, pausar/tocar e próxima.
+- `MediaSessionService` mantém a reprodução em segundo plano e oferece metadados/controles compatíveis com o sistema e controles de mídia.
 - Ícone e banner Cobre incluídos nos recursos do Android.
 - Tela única de Conexões para configurar Server, conta Cobre ID, Desktop local/remoto e autorização.
 - Configuração do Server e Desktop por HTTPS, IP privado na rede local ou Tailscale IPv4/MagicDNS; HTTP para endereços públicos é bloqueado.
@@ -24,7 +25,7 @@ Aplicativo em **protótipo — versão 0.7.0-rc.1** para Android TV e Google TV.
 ## O que falta para ser utilizável
 
 - Validar descoberta local, pareamento, autorização, capas, reprodução, troca de faixa, renovação de tokens e acesso Tailscale em Android TV/Google TV físico. A busca mDNS requer Desktop 3.13.0 ou posterior.
-- Adicionar retomada após troca de rede, sincronização de estado e navegação detalhada por faixa.
+- Validar em TV física a continuidade em segundo plano, controles do sistema, troca de faixa e interrupções de rede; implementar retomada após troca de rede e navegação detalhada por faixa.
 - Testar o fluxo com instalações reais do Cobre Server, Desktop e Mobile; compilação sozinha não comprova a conexão entre aparelhos.
 - Criar assinatura estável e release instalável depois de validar a migração e a atualização em uma TV real.
 

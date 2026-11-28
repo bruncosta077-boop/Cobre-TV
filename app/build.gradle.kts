@@ -9,8 +9,8 @@ android {
         applicationId = "app.cobre.tv"   // provisório: troque pelo ID definitivo
         minSdk = 23
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.7.0-rc.1"
+        versionCode = 9
+        versionName = "0.8.1-rc.1"
     }
     buildFeatures {
         compose = true
@@ -29,6 +29,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.tv:tv-material:1.0.0")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-session:1.4.1")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
 }

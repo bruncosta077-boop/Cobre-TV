@@ -1,5 +1,25 @@
 # Histórico de versões — Cobre TV
 
+## 0.8.1-rc.1 — identidade Cobre e pareamento por QR
+
+- Corrige a diferença de tema entre componentes Android TV e diálogos Material 3; oferece tema escuro ou claro e mantém a escolha salva.
+- A cor de destaque acompanha a capa do álbum em reprodução; sem música ativa, usa o cobre da marca.
+- Alinha os painéis e diálogos à paleta escura/cobre do Desktop e inclui o ícone oficial do Cobre no cabeçalho.
+- O pareamento Cobre ID mostra QR temporário e código de reserva; o Mobile lê o QR e autoriza a TV na mesma conta. O QR transporta apenas o código de uso único e expirável, nunca senha ou token de sessão.
+- Endereços HTTP sem porta recebem automaticamente a porta correta: `8080` para o Server e `8787` para o Desktop. A conexão por Tailscale continua aceitando um único IP/nome e derivando os dois serviços; HTTP público segue bloqueado.
+- A TV explica separadamente falhas de permissão e o caso em que o Desktop não alcança o Server. A descoberta local continua como caminho automático; não há relay de áudio fora da VPN.
+- Reúne tema e conexão dentro das Configurações (engrenagem); a tela principal mantém biblioteca e reprodução sem ações de aparência espalhadas.
+- APK instalado em uma Android TV real. A TV alcançou o Server na rede local (`/health` 200) e o Desktop respondeu na porta 8787 (401 sem token, comportamento esperado). A conexão por Tailscale não foi alcançada pela TV neste aparelho; a autorização completa da biblioteca ainda depende de um pedido aprovado.
+- Testes unitários, lint e build passaram. O fluxo completo após aprovação ainda não foi confirmado; esta RC não declara a conexão ponta a ponta concluída.
+
+## 0.8.0-rc.1 — reprodução em segundo plano
+
+- Move o ExoPlayer para um `MediaSessionService` Android. A reprodução pode continuar ao sair da tela e os controles de mídia do sistema/controladores compatíveis podem comandar anterior, pausa e próxima.
+- Adiciona foco de áudio e pausa quando a saída de áudio é desconectada.
+- O serviço renova a sessão Cobre ID e a concessão do Desktop enquanto uma faixa está tocando; os cabeçalhos de autorização permanecem fora das URLs.
+- A tela se conecta ao player por um `MediaController` e continua usando o mesmo serviço para a fila do álbum e controles.
+- Pendente validar no aparelho conectado se a reprodução continua ao sair do app e se os controles de mídia aparecem no sistema. Pacote continua sendo APK debug/RC.
+
 ## 0.7.0-rc.1 — conexões simples e acesso remoto por Tailscale
 
 - Reúne Server, Cobre ID e Desktop em uma única tela “Conexões”, com instruções diretas, estado da conta, descoberta local e escolha do computador.

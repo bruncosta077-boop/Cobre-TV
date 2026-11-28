@@ -6,6 +6,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TvNetworkEndpointTest {
+    @Test fun tailscaleSingleHostBuildsBothServiceOrigins() {
+        assertEquals(
+            "http://100.90.80.70:8080" to "http://100.90.80.70:8787",
+            TvNetworkEndpoint.tailscaleOrigins("100.90.80.70"),
+        )
+        assertEquals(
+            "http://desktop-name.example-tailnet.ts.net:8080" to "http://desktop-name.example-tailnet.ts.net:8787",
+            TvNetworkEndpoint.tailscaleOrigins("desktop-name.example-tailnet.ts.net"),
+        )
+    }
+
+    @Test fun tailscaleShortcutRejectsAnythingElse() {
+        listOf("8.8.8.8", "100.63.0.1", "desktop.local", "http://100.90.80.70", "100.90.80.70:8080")
+            .forEach { assertTrue(runCatching { TvNetworkEndpoint.tailscaleOrigins(it) }.isFailure) }
+    }
+
     @Test fun acceptsLocalAndTailscaleHttpHosts() {
         listOf(
             "http://192.168.1.20:8787",
@@ -14,6 +30,14 @@ class TvNetworkEndpointTest {
             "http://100.127.255.254:8787",
             "http://desktop-name.example-tailnet.ts.net:8787",
         ).forEach { assertEquals(it, TvNetworkEndpoint.normalize(it, "Desktop")) }
+    }
+
+    @Test fun addsServicePortsWhenUserEntersOnlyAnAddress() {
+        assertEquals("http://100.82.9.13:8080", TvNetworkEndpoint.normalizeServer("http://100.82.9.13"))
+        assertEquals("http://100.82.9.13:8787", TvNetworkEndpoint.normalizeDesktop("http://100.82.9.13"))
+        assertEquals("http://192.168.15.3:8080", TvNetworkEndpoint.normalizeServer("http://192.168.15.3"))
+        assertEquals("http://192.168.15.3:8787", TvNetworkEndpoint.normalizeDesktop("http://192.168.15.3"))
+        assertEquals("http://100.82.9.13:9090", TvNetworkEndpoint.normalizeServer("http://100.82.9.13:9090"))
     }
 
     @Test fun acceptsPublicHttpsButRejectsPublicHttp() {

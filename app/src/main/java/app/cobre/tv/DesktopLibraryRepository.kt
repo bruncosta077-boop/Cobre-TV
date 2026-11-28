@@ -43,10 +43,15 @@ class DesktopLibraryRepository {
             val status = connection.responseCode
             if (status != HttpURLConnection.HTTP_OK) {
                 val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val errorCode = runCatching { JSONObject(detail).optString("error") }.getOrDefault("")
                 throw IllegalStateException(when (status) {
                     HttpURLConnection.HTTP_UNAUTHORIZED -> "A permissão da TV expirou ou foi revogada. Conecte o computador novamente."
                     HttpURLConnection.HTTP_FORBIDDEN -> "A permissão aprovada não inclui acesso à biblioteca. Revogue e autorize novamente."
-                    HttpURLConnection.HTTP_UNAVAILABLE -> "O Desktop não conseguiu validar a autorização no Cobre Server."
+                    HttpURLConnection.HTTP_UNAVAILABLE -> when (errorCode) {
+                        "cobre_id_unreachable" -> "O Desktop respondeu, mas não alcança o Cobre Server para validar a permissão. Confira se o Server está ativo e se o endereço dele nas configurações do Desktop está correto."
+                        "cobre_id_unavailable", "authorization_unavailable" -> "O Desktop está conectado, mas o Cobre Server não conseguiu validar a permissão agora. Confira o estado do Server e tente Atualizar biblioteca."
+                        else -> "O Desktop respondeu, mas a validação no Cobre Server está indisponível. Confira se os dois aplicativos usam o mesmo Server."
+                    }
                     else -> "Desktop respondeu HTTP $status ${detail.take(120)}".trim()
                 })
             }

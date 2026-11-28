@@ -1,5 +1,28 @@
 # Registro de trabalho — Cobre TV
 
+## 2026-11-28 — QR, Tailscale direto e identidade Cobre 0.8.1-rc.1
+
+- Gerei QR temporário com origem do Server e código de usuário de uso único; senha, refresh token e grant do Desktop não entram no QR. O código de reserva pode ser digitado na Conta Cobre do Desktop.
+- O fluxo existente do Cobre Mobile agora reconhece o QR da TV, confirma que usa o mesmo Server e autoriza o código pela conta já autenticada. A TV conclui o pareamento e então pode pedir acesso à biblioteca ao Desktop.
+- Centralizei o acesso remoto: um IP Tailscale/MagicDNS deriva `:8080` para o Server e `:8787` para o Desktop; descoberta local permanece disponível. Não há relay de mídia.
+- A paleta acompanha a escolha escura/clara, salva na TV; a cor de destaque vem da capa em reprodução e volta ao cobre da marca quando o player está parado.
+- O Server usa a porta padrão 8080 e o Desktop 8787 quando o usuário fornece só o host, eliminando erro de tentativa na porta 80. Nomes/portas customizados continuam preservados.
+- Quando a validação do grant falha com HTTP 503, a TV diferencia Server inalcançável de permissão revogada/fora do escopo e orienta a recuperação.
+- Testes unitários, lint e build passaram. A TV abriu e exibiu o erro real durante a sessão; o pareamento pós-aprovação ainda precisa de validação após instalar este pacote.
+
+## 2026-11-28 — corrigir tema visual e densidade do painel 0.8.1-rc.1
+
+- Confirmei na TV física que o diálogo de conexões estava claro e ocupava quase toda a altura; isso ocorreu porque o diálogo Material 3 para celular não recebia o tema escuro, e a paleta Android TV mantinha tons roxos padrão.
+- Compartilhei a paleta escura cobre com os dois sistemas de componentes, ajustei superfícies/foco dos botões e reduzi a altura máxima do conteúdo rolável.
+- Pendente: compilar, instalar e conferir o resultado visual/foco pela navegação D-pad.
+
+## 2026-11-28 — player Android em segundo plano 0.8.0-rc.1
+
+- Passei o ExoPlayer para `CobrePlaybackService`, hospedado por `MediaSessionService`, e conectei a tela usando `MediaController`.
+- O serviço mantém a fila e o stream enquanto a tela sai do primeiro plano, publica metadados para controles de mídia, pede foco de áudio, reage a desconexão de saída e renova a autorização enquanto toca.
+- Adicionei as permissões e o tipo de serviço Android de reprodução de mídia exigidos para foreground playback.
+- Validação pendente: build, lint, testes e instalação/teste físico de reprodução em segundo plano na TV autorizada por ADB.
+
 ## 2026-11-28 — conexões centralizadas e Tailscale 0.7.0-rc.1
 
 - Unifiquei a configuração do Cobre Server, sessão Cobre ID, Desktop encontrado na rede, endereço manual e autorização em uma tela “Conexões”.
