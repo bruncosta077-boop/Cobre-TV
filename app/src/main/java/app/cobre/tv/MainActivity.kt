@@ -12,22 +12,34 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
 import androidx.compose.runtime.produceState
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
@@ -203,6 +215,19 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     var pairingChallenge by remember { mutableStateOf<TvPairingChallenge?>(null) }
     var pairingJob by remember { mutableStateOf<Job?>(null) }
     var selectedAlbum by remember { mutableStateOf<DesktopAlbum?>(null) }
+    var viewingAlbum by remember { mutableStateOf<DesktopAlbum?>(null) }
+    var artistInfo by remember { mutableStateOf<ArtistInfo?>(null) }
+    var artistInfoLoading by remember { mutableStateOf(false) }
+    val miniPlayerFocus = remember { FocusRequester() }
+
+    LaunchedEffect(viewingAlbum?.artist) {
+        val artist = viewingAlbum?.artist
+        artistInfo = null
+        artistInfoLoading = !artist.isNullOrBlank()
+        if (!artist.isNullOrBlank()) artistInfo = ArtistInfoRepository.lookup(artist)
+        artistInfoLoading = false
+    }
+    BackHandler(enabled = viewingAlbum != null) { viewingAlbum = null }
     var nowPlaying by remember { mutableStateOf(player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()) }
     var playing by remember { mutableStateOf(player.isPlaying) }
 
@@ -226,7 +251,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
         onDispose { player.removeListener(listener) }
     }
 
-    fun playAlbum(album: DesktopAlbum) {
+    fun playAlbum(album: DesktopAlbum, startIndex: Int = 0) {
         if (activeGrantToken.isBlank()) {
             connectionMessage = "Conecte e autorize o computador antes de reproduzir."
             connectionError = true
@@ -245,7 +270,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                         .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).build())
                         .build()
                 }
-                player.setMediaItems(items, 0, 0L)
+                player.setMediaItems(items, startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)), 0L)
                 player.prepare()
                 player.play()
                 selectedAlbum = album
@@ -354,75 +379,144 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 52.dp, vertical = 32.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Image(
-                    painter = painterResource(R.mipmap.ic_launcher),
-                    contentDescription = "Ícone do Cobre",
-                    modifier = Modifier.size(54.dp).clip(RoundedCornerShape(12.dp)),
-                )
-                Column {
-                    Text("Cobre", color = Copper2, style = MaterialTheme.typography.headlineLarge)
-                    Text(if (accountEmail.isNotBlank()) "Cobre ID · $accountEmail" else "Música da sua biblioteca, na TV", color = Muted)
-                }
-            }
+    val currentTitle = player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty().ifBlank { nowPlaying }
+    val currentArtist = player.currentMediaItem?.mediaMetadata?.artist?.toString().orEmpty()
+        .ifBlank { selectedAlbum?.artist.orEmpty() }
+    val playerCover by produceState<android.graphics.Bitmap?>(null, selectedAlbum?.id, desktopAddress, activeGrantToken) {
+        value = selectedAlbum?.takeIf { activeGrantToken.isNotBlank() }
+            ?.let { desktopRepository.loadCover(desktopAddress, it.coverTrackId, activeGrantToken) }
+    }
+    val columnCount = (LocalContext.current.resources.displayMetrics.widthPixels /
+        (LocalContext.current.resources.displayMetrics.density * 184f)).toInt().coerceIn(1, 10)
+
+    Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 36.dp, vertical = 20.dp)) {
+        Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.mipmap.ic_launcher), "Cobre", Modifier.size(38.dp).clip(RoundedCornerShape(9.dp)))
+            Text("Cobre", color = Copper2, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 12.dp).weight(1f))
+            if (connectionError) Text(connectionMessage, color = Color(0xFFE58B78), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(2f))
             androidx.compose.material3.IconButton(onClick = { showConnectionsDialog = true }) {
-                Text("⚙", color = Copper2, style = MaterialTheme.typography.headlineMedium)
+                Text("⚙", color = Muted, style = MaterialTheme.typography.titleLarge)
             }
         }
-        Text(connectionMessage, color = if (connectionError) Color(0xFFE58B78) else Muted, modifier = Modifier.padding(top = 12.dp, bottom = 20.dp))
 
-        if (albums.isEmpty()) {
-            Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(24.dp)).background(Panel).padding(32.dp), verticalArrangement = Arrangement.Center) {
-                Text("Sua biblioteca aparece aqui", color = TextPrimary, style = MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.height(10.dp))
-                Text("Abra ⚙ Configurações para conectar sua conta e computador. O áudio segue direto do Desktop para esta TV.", color = Muted, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(10.dp))
+        androidx.tv.material3.Surface(
+            onClick = { viewingAlbum = selectedAlbum },
+            modifier = Modifier.fillMaxWidth().height(72.dp).focusRequester(miniPlayerFocus),
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
+            colors = ClickableSurfaceDefaults.colors(containerColor = Panel, focusedContainerColor = Copper.copy(alpha = .18f)),
+        ) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (playerCover != null) Image(playerCover!!.asImageBitmap(), "Capa da faixa atual", Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)))
+                else Image(painterResource(R.mipmap.ic_launcher), "Cobre", Modifier.size(42.dp).clip(RoundedCornerShape(8.dp)))
+                Column(Modifier.weight(1f)) {
+                    Text(currentTitle.ifBlank { "Nada tocando" }, color = TextPrimary, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(currentArtist.ifBlank { "Escolha um álbum para começar" }, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                androidx.compose.material3.IconButton(onClick = { player.seekToPreviousMediaItem() }, enabled = player.mediaItemCount > 0) { Text("⏮", color = TextPrimary, fontSize = 22.sp) }
+                androidx.compose.material3.IconButton(onClick = { if (player.isPlaying) player.pause() else player.play(); playing = player.isPlaying }, enabled = player.mediaItemCount > 0) { Text(if (playing) "Ⅱ" else "▶", color = Copper2, fontSize = 24.sp) }
+                androidx.compose.material3.IconButton(onClick = { player.seekToNextMediaItem() }, enabled = player.mediaItemCount > 0) { Text("⏭", color = TextPrimary, fontSize = 22.sp) }
             }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                Text("Biblioteca", color = TextPrimary, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                Text("${albums.size} álbuns · ${albums.sumOf { it.tracks.size }} faixas", color = Muted)
-                Spacer(Modifier.width(18.dp))
-                Button(onClick = {
+        }
+
+        Spacer(Modifier.height(14.dp))
+        if (albums.isEmpty()) {
+            Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).background(Panel).padding(28.dp), verticalArrangement = Arrangement.Center) {
+                Text("Sua biblioteca aparece aqui", color = TextPrimary, style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(8.dp))
+                Text("Abra ⚙ Configurações para conectar sua conta e computador.", color = Muted)
+            }
+        } else if (viewingAlbum == null) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Text("Álbuns", color = TextPrimary, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                Text("${albums.size} álbuns", color = Muted, fontSize = 13.sp)
+                androidx.compose.material3.TextButton(onClick = {
                     scope.launch {
                         busy = true
-                        runCatching {
-                            idRepository.restoreSession()
-                            idRepository.refreshDesktopGrant()
-                        }.onSuccess { grant ->
-                            activeGrantToken = grant.token
-                            CobrePlaybackService.updateAuthorization(grant.token)
-                            runCatching { desktopRepository.load(desktopAddress, grant.token) }
-                                .onSuccess { albums = it; connectionMessage = "Biblioteca atualizada · ${it.size} álbuns."; connectionError = false }
-                                .onFailure { error -> connectionMessage = error.message ?: "Falha ao carregar a biblioteca."; connectionError = true }
-                        }.onFailure { error -> connectionMessage = error.message ?: "Autorização do computador expirada."; connectionError = true }
+                        runCatching { idRepository.restoreSession(); idRepository.refreshDesktopGrant() }
+                            .onSuccess { grant ->
+                                activeGrantToken = grant.token
+                                CobrePlaybackService.updateAuthorization(grant.token)
+                                runCatching { desktopRepository.load(desktopAddress, grant.token) }
+                                    .onSuccess { albums = it; connectionMessage = "Biblioteca atualizada."; connectionError = false }
+                                    .onFailure { error -> connectionMessage = error.message ?: "Falha ao atualizar a biblioteca."; connectionError = true }
+                            }.onFailure { error -> connectionMessage = error.message ?: "Autorização do computador expirada."; connectionError = true }
                         busy = false
                     }
-                }, enabled = !busy && activeGrantToken.isNotBlank()) { Text("Atualizar biblioteca") }
+                }, enabled = !busy && activeGrantToken.isNotBlank()) { Text("Atualizar") }
             }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(220.dp),
-                horizontalArrangement = Arrangement.spacedBy(22.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
-                modifier = Modifier.weight(1f),
+                columns = GridCells.Adaptive(164.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.weight(1f).focusGroup(),
             ) {
-                items(albums, key = { it.id }) { album ->
-                    AlbumTile(album, desktopAddress, activeGrantToken, desktopRepository) { playAlbum(album) }
+                itemsIndexed(albums, key = { _, album -> album.id }) { index, album ->
+                    val tileFocus = if (index < columnCount) Modifier.focusProperties { up = miniPlayerFocus } else Modifier
+                    AlbumTile(album, desktopAddress, activeGrantToken, desktopRepository, tileFocus) { viewingAlbum = album }
                 }
             }
-        }
-
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).padding(horizontal = 26.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(nowPlaying.ifBlank { if (selectedAlbum == null) "Nada tocando" else selectedAlbum?.tracks?.firstOrNull()?.title.orEmpty() }, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(player.currentMediaItem?.mediaMetadata?.artist?.toString() ?: selectedAlbum?.artist ?: "Escolha um álbum", color = Muted, maxLines = 1)
+        } else {
+            val album = viewingAlbum!!
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.tv.material3.Surface(
+                        onClick = { viewingAlbum = null },
+                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+                        colors = ClickableSurfaceDefaults.colors(containerColor = Panel, focusedContainerColor = Copper.copy(alpha = .24f)),
+                        modifier = Modifier.fillMaxWidth().height(260.dp),
+                    ) {
+                        val cover by produceState<android.graphics.Bitmap?>(null, album.id, desktopAddress, activeGrantToken) {
+                            value = desktopRepository.loadCover(desktopAddress, album.coverTrackId, activeGrantToken)
+                        }
+                        if (cover != null) Image(cover!!.asImageBitmap(), "Capa de ${album.title}", Modifier.fillMaxSize())
+                        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("‹ Voltar", color = TextPrimary) }
+                    }
+                    Text(album.title, color = TextPrimary, fontSize = 24.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(album.artist, color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${album.tracks.size} faixas", color = Muted, fontSize = 13.sp)
+                    Button(onClick = { playAlbum(album) }, enabled = !busy) { Text("▶  Tocar álbum") }
+                }
+                Column(Modifier.weight(1f)) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${album.artist} · sobre a banda", color = Copper2, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text("${album.tracks.size} faixas", color = Muted, fontSize = 12.sp)
+                    }
+                    ArtistInfoCard(artistInfo, artistInfoLoading, Modifier.fillMaxWidth())
+                    val relatedAlbums = albums.filter { it.artist.equals(album.artist, ignoreCase = true) && it.id != album.id }
+                    if (relatedAlbums.isNotEmpty()) {
+                        Text("Mais de ${album.artist}", color = TextPrimary, fontSize = 14.sp)
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(126.dp).focusGroup(),
+                        ) {
+                            lazyItems(relatedAlbums.take(12), key = { it.id }) { related ->
+                                RelatedAlbumTile(related, desktopAddress, activeGrantToken, desktopRepository) { viewingAlbum = related }
+                            }
+                        }
+                    }
+                    Text("Faixas", color = TextPrimary, fontSize = 14.sp)
+                    LazyColumn(Modifier.weight(1f).focusGroup().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    lazyItemsIndexed(album.tracks, key = { _, track -> track.id }) { index, track ->
+                        androidx.tv.material3.Surface(
+                            onClick = { playAlbum(album, index) },
+                            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+                            colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Copper.copy(alpha = .20f)),
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                        ) {
+                            Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("${index + 1}", color = Muted, fontSize = 13.sp, modifier = Modifier.width(28.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(track.title, color = TextPrimary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(track.artist, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text(formatTrackDuration(track.durationSeconds), color = Muted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    }
+                }
             }
-            Button(onClick = { player.seekToPreviousMediaItem() }, enabled = player.mediaItemCount > 0) { Text("Anterior") }
-            Spacer(Modifier.width(8.dp))
-            Button(onClick = { if (player.isPlaying) player.pause() else player.play(); playing = player.isPlaying }) { Text(if (playing) "Pausar" else "Tocar") }
-            Spacer(Modifier.width(8.dp))
-            Button(onClick = { player.seekToNextMediaItem() }, enabled = player.mediaItemCount > 0) { Text("Próxima") }
         }
     }
 
@@ -625,28 +719,77 @@ private fun TvPairingQrImage(payload: String?, modifier: Modifier = Modifier) {
     }
 }
 
+private fun formatTrackDuration(seconds: Long): String =
+    "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun AlbumTile(album: DesktopAlbum, origin: String, grantToken: String, repository: DesktopLibraryRepository, onClick: () -> Unit) {
+fun AlbumTile(album: DesktopAlbum, origin: String, grantToken: String, repository: DesktopLibraryRepository, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val cover by produceState<android.graphics.Bitmap?>(null, album.id, origin, grantToken) {
         value = repository.loadCover(origin, album.coverTrackId, grantToken)
     }
-    Column {
+    Column(modifier) {
         Surface(
             onClick = onClick,
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
             colors = ClickableSurfaceDefaults.colors(containerColor = Panel, focusedContainerColor = Copper.copy(alpha = .28f)),
-            modifier = Modifier.fillMaxWidth().height(148.dp),
+            modifier = Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(10.dp)),
         ) {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF251C16), Color(0xFF60402B), Color(0xFF29221D)))).padding(18.dp), contentAlignment = Alignment.BottomStart) {
-                if (cover != null) Image(bitmap = cover!!.asImageBitmap(), contentDescription = "Capa de ${album.title}", modifier = Modifier.fillMaxSize())
-                Text(album.title.take(1).uppercase(), color = Copper2.copy(alpha = 0.8f), style = MaterialTheme.typography.displayLarge)
+            if (cover != null) Image(bitmap = cover!!.asImageBitmap(), contentDescription = "Capa de ${album.title}", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF251C16), Color(0xFF60402B), Color(0xFF29221D)))), contentAlignment = Alignment.Center) {
+                Text(album.title.take(1).uppercase(), color = Copper2.copy(alpha = 0.8f), fontSize = 42.sp)
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(album.title, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("${album.artist} · ${album.tracks.size} faixas", color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(6.dp))
+        Text(album.title, color = TextPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("${album.artist} · ${album.tracks.size} faixas", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ArtistInfoCard(info: ArtistInfo?, loading: Boolean, modifier: Modifier = Modifier) {
+    androidx.tv.material3.Surface(
+        modifier = modifier.height(104.dp),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+        colors = ClickableSurfaceDefaults.colors(containerColor = Panel, focusedContainerColor = Panel),
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center) {
+            when {
+                info != null -> {
+                    Text(info.description ?: info.title, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    Text(info.extract, color = Muted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(3.dp))
+                    Text("Fonte: Wikipedia · ${info.language.uppercase()}", color = Copper2, fontSize = 10.sp)
+                }
+                loading -> Text("Buscando informações da banda…", color = Muted, fontSize = 12.sp)
+                else -> Text("Informações da banda indisponíveis agora. As faixas da biblioteca continuam disponíveis.", color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun RelatedAlbumTile(album: DesktopAlbum, origin: String, grantToken: String, repository: DesktopLibraryRepository, onClick: () -> Unit) {
+    val cover by produceState<android.graphics.Bitmap?>(null, album.id, origin, grantToken) {
+        value = repository.loadCover(origin, album.coverTrackId, grantToken)
+    }
+    Column(Modifier.width(96.dp)) {
+        Surface(
+            onClick = onClick,
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(9.dp)),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+            colors = ClickableSurfaceDefaults.colors(containerColor = Panel, focusedContainerColor = Copper.copy(alpha = .26f)),
+            modifier = Modifier.size(88.dp),
+        ) {
+            if (cover != null) Image(cover!!.asImageBitmap(), "Capa de ${album.title}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Box(Modifier.fillMaxSize().background(Panel), contentAlignment = Alignment.Center) { Text(album.title.take(1), color = Copper2) }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(album.title, color = TextPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(album.tracks.size.toString() + " faixas", color = Muted, fontSize = 10.sp, maxLines = 1)
     }
 }
 

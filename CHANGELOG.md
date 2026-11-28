@@ -1,5 +1,15 @@
 # Histórico de versões — Cobre TV
 
+## 0.8.2-rc.1 — navegação de TV mais leve e informações do artista
+
+- Reduz a grade para mais capas menores, com títulos compactos e uma área principal menos carregada.
+- O foco do controle sai da primeira fileira diretamente para o mini player; os controles de faixa ficam sempre no topo e deixam de ser alcançados só depois de rolar toda a biblioteca.
+- Selecionar um álbum abre seus detalhes; tocar no botão do álbum inicia a fila inteira e selecionar uma faixa inicia a partir dela.
+- A página do álbum mostra uma breve apresentação da banda/artista buscada sob demanda na Wikipedia, primeiro em português e depois em inglês. A falha externa não bloqueia a biblioteca, e o resultado fica em cache por até sete dias enquanto o app está em execução.
+- A página também mostra outros álbuns locais do mesmo artista antes da lista de faixas; selecionar um deles troca os detalhes sem voltar à grade.
+- Mantém conexões, aparência e opções na engrenagem de configurações.
+- VU, espectro, letras, vinil animado e DSP ainda não fazem parte desta versão; precisam de uma implementação real e controle acessível pelo D-pad, sem poluir a reprodução.
+
 ## 0.8.1-rc.1 — identidade Cobre e pareamento por QR
 
 - Corrige a diferença de tema entre componentes Android TV e diálogos Material 3; oferece tema escuro ou claro e mantém a escolha salva.

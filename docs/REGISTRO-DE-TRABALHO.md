@@ -1,5 +1,14 @@
 # Registro de trabalho — Cobre TV
 
+## 2026-11-28 — navegação da biblioteca e contexto de artista 0.8.2-rc.1
+
+- Compactei a grade e deixei a faixa do player acessível antes da biblioteca, com foco do controle direcionado da primeira fileira para os controles.
+- Selecionar um álbum abre detalhes em vez de começar a música; a tela mostra resumo do artista antes das faixas, permite tocar o álbum inteiro ou iniciar em uma faixa e oferece outros álbuns do mesmo artista que já existem na biblioteca do Desktop.
+- A apresentação consulta a API de resumo da Wikipedia sob demanda, tenta português e inglês, guarda resultados por sete dias e não impede o uso se a rede externa estiver indisponível. Não envia dados da biblioteca para a Wikipedia além do nome do artista consultado.
+- O botão Voltar do controle retorna dos detalhes à biblioteca.
+- Validação local ainda não concluída: o computador está usando Java 25, mas o projeto exige JDK 17. A validação do build, testes e lint será feita no GitHub Actions antes de considerar o pacote publicável.
+- VU, espectro, letras, vinil animado, equalizador paramétrico e ReplayGain continuam fora deste pacote; não foram simulados como recursos funcionais.
+
 ## 2026-11-28 — QR, Tailscale direto e identidade Cobre 0.8.1-rc.1
 
 - Gerei QR temporário com origem do Server e código de usuário de uso único; senha, refresh token e grant do Desktop não entram no QR. O código de reserva pode ser digitado na Conta Cobre do Desktop.

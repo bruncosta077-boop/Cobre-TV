@@ -4,7 +4,7 @@ O código do Cobre é proprietário e está disponível publicamente para inspe�
 
 ![Banner do Cobre TV](app/src/main/res/drawable/banner.png)
 
-Aplicativo em **protótipo — versão 0.8.1-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um único endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. Não é preciso digitar portas: o app completa `8080` para o Server e `8787` para o Desktop quando o endereço é informado sem porta. Com aprovação no Desktop, reproduz áudio diretamente pela rede local ou Tailscale, mantém o player em serviço de mídia Android e informa presença e métricas agregadas ao Cobre Server. A interface oferece tema claro/escuro e acompanha a cor da capa tocando; ícone, tipografia e paleta seguem a identidade do Desktop, com layout adaptado ao controle remoto.
+Aplicativo em **protótipo — versão 0.8.2-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um único endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. Não é preciso digitar portas: o app completa `8080` para o Server e `8787` para o Desktop quando o endereço é informado sem porta. Com aprovação no Desktop, reproduz áudio diretamente pela rede local ou Tailscale, mantém o player em serviço de mídia Android e informa presença e métricas agregadas ao Cobre Server. A tela usa capas menores, detalhe de álbum com faixa selecionável, mini player acessível pelo D-pad e contexto de artista opcional obtido da Wikipedia. Tema e conexão ficam na engrenagem; a cor acompanha a capa tocando.
 
 ## O que existe hoje
 
@@ -14,6 +14,8 @@ Aplicativo em **protótipo — versão 0.8.1-rc.1** para Android TV e Google TV.
 - `MediaSessionService` mantém a reprodução em segundo plano e oferece metadados/controles compatíveis com o sistema e controles de mídia.
 - Ícone e banner Cobre incluídos nos recursos do Android.
 - Tela única de Conexões para configurar Server, conta Cobre ID, Desktop local/remoto e autorização.
+- Grade compacta de álbuns: escolher um cartão abre a página do álbum, sem iniciar música automaticamente; o player e a navegação podem ser alcançados com o controle.
+- Busca sob demanda de apresentação de artista pela API de resumo da Wikipedia, com fallback PT/EN e falha não bloqueante.
 - Configuração do Server, Desktop e tema fica na engrenagem; a tela principal mantém só biblioteca e reprodução. Endereços digitados sem porta recebem automaticamente a porta do serviço.
 - Configuração do Server e Desktop por HTTPS, IP privado na rede local ou Tailscale IPv4/MagicDNS; HTTP para endereços públicos é bloqueado.
 - Pareamento Cobre ID: solicita código curto à API, apresenta-o na TV, aguarda aprovação autenticada em outro Cobre e resgata uma única sessão.
@@ -27,6 +29,7 @@ Aplicativo em **protótipo — versão 0.8.1-rc.1** para Android TV e Google TV.
 
 - Validar descoberta local, pareamento, autorização, capas, reprodução, troca de faixa, renovação de tokens e acesso Tailscale em Android TV/Google TV físico. A busca mDNS requer Desktop 3.13.0 ou posterior.
 - Validar em TV física a continuidade em segundo plano, controles do sistema, troca de faixa e interrupções de rede; implementar retomada após troca de rede e navegação detalhada por faixa.
+- Validar o novo layout, abertura do álbum e foco D-pad em Android TV físico.
 - No Mi TV testado, sessão já aprovada foi restaurada e mostrou 463 álbuns/4.610 faixas após reiniciar. Ainda falta repetir o primeiro pareamento por QR e aprovação desde o início.
 - O caminho por Tailscale expirou neste aparelho; acesso fora de casa ainda precisa de configuração do Tailscale na própria TV e validação ponta a ponta.
 - Criar assinatura estável e release instalável depois de validar a migração e a atualização em uma TV real.
