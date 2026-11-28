@@ -11,7 +11,7 @@
 - Dividi Configurações em grupos de navegação (Experiência, Conexão e Aplicativo) e páginas para Aparência, Reprodução (aleatório/repetição), Letras, Conta, Computador, Acesso remoto e Sobre/atualizações. Letras podem ser desligadas; adicionada versão/notas e link para releases.
 - EQ paramétrico, ReplayGain, VU/espectro e formato/sample rate ainda não são exibidos: a TV não recebe amostras de áudio/metadados técnicos da API atual do Desktop. Mantive-os como trabalho futuro real em vez de colocar informação falsa.
 - Testes unitários, lint e montagem do APK passaram localmente após as últimas alterações. O APK foi gerado; a TV foi desligada durante este trabalho, então a conferência física por D-pad/instalação foi adiada até ela voltar a ficar ligada.
-- Ação de publicação: enviar código, changelog e APK 0.8.3-rc.1 ao GitHub.
+- Código e changelog publicados no repositório (`a73c60e`). O APK 0.8.3-rc.1 também foi anexado ao [GitHub Release](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.8.3-rc.1). A instalação na TV continua pendente porque ela está desligada; o pacote pode ser instalado quando voltar a ficar disponível.
 
 ## 2026-11-28 — navegação da biblioteca e contexto de artista 0.8.2-rc.1
 
