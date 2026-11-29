@@ -1,3 +1,9 @@
+## 2026-11-29 — Cobre TV 0.9.0-rc.1: redesign, cache e reprodução
+
+- Incorporei o patch recebido: nova composição para TV, navegação D-pad com foco evidente, biblioteca/álbuns/artistas, player em tela cheia, letras quando disponíveis, modo vinil e cache de capas com decodificação menor. Os ícones Cobre foram desenhados vetorialmente no app a partir da referência enviada, sem depender da imagem raster em cada resolução.
+- O usuário relatou ausência de áudio. A análise PCM do VU experimental era a única alteração recente no sink e a medição indicou silêncio; removi esse processador da cadeia e voltei ao sink padrão Media3. Após instalar a compilação na Mi TV, o player retomou o avanço da faixa e o usuário confirmou que o som voltou. O VU não é anunciado nem selecionável nesta versão.
+- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram localmente. Build instalado via ADB na Mi TV. Biblioteca com 463 álbuns/4.610 faixas, tela de álbum, controles D-pad e reprodução observados; a confirmação auditiva veio do usuário.
+- Não publicado ainda nesta anotação. Falta criar o release GitHub 0.9.0-rc.1 e anexar o APK após validar o estado final do repositório.
 # Registro de trabalho — Cobre TV
 
 ## 2026-11-28 — qualidade de áudio recebida do Desktop 0.8.4-rc.1
@@ -85,6 +91,13 @@
 - Compilação `:app:assembleDebug` e análise `:app:lintDebug` passaram localmente; o lint aponta somente depreciações da API Android `NsdManager` usada para resolver o serviço.
 - O workflow GitHub compilou o commit e guardou APK debug temporário no [run 44946435962](https://github.com/bruncosta077-boop/Cobre-TV/actions/runs/44946435962).
 - Continua necessário validar descoberta, conexão, aprovação e áudio em uma TV física e na rede real. CI gera somente APK de depuração e não existe assinatura de distribuição para TV.
+
+## 2026-11-29 — redesign 0.9.0-rc.1
+
+- Interface reescrita em `TvDesign.kt` (paleta, foco, ícones em Canvas, botões) e `TvScreens.kt` (barra lateral, álbuns, artistas, álbum, player, letras). `MainActivity.kt` mantém só estado, conexão e reprodução.
+- Cache LRU de 24 MB para capas e decodificação reduzida (máx. ~700 px) em `DesktopLibraryRepository`.
+- Posição de reprodução passou a ser lida apenas nos componentes do player (lambdas), evitando recompor a biblioteca a cada 500 ms.
+- Escrito em ambiente sem Android SDK/Gradle: **não compilado nem testado em TV**. Validar pelo CI (`testDebugUnitTest`, `lintDebug`, `assembleDebug`) e em aparelho.
 
 ## 2026-11-21 — base de biblioteca e streaming direto 0.3.0
 

@@ -4,9 +4,9 @@ O código do Cobre é proprietário e está disponível publicamente para inspe�
 
 ![Banner do Cobre TV](app/src/main/res/drawable/banner.png)
 
-Aplicativo em **protótipo — versão 0.8.4-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um único endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. Não é preciso digitar portas: o app completa `8080` para o Server e `8787` para o Desktop quando o endereço é informado sem porta. Com aprovação no Desktop, reproduz áudio diretamente pela rede local ou Tailscale, mantém o player em serviço de mídia Android e informa presença e métricas agregadas ao Cobre Server. A biblioteca usa capas compactas; selecionar álbum abre um perfil da banda e sua lista de faixas. O player dedicado limita o tamanho da capa e mantém os controles acessíveis; inclui modo cinema para TV, modo vinil e letras LRCLIB sincronizadas quando disponíveis. Configurações ficam separadas por grupo e categoria na engrenagem, incluindo reprodução e letras.
+Aplicativo em **protótipo — versão 0.9.0-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um único endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. Não é preciso digitar portas: o app completa `8080` para o Server e `8787` para o Desktop quando o endereço é informado sem porta. Com aprovação no Desktop, reproduz áudio diretamente pela rede local ou Tailscale, mantém o player em serviço de mídia Android e informa presença e métricas agregadas ao Cobre Server. A biblioteca usa capas compactas; selecionar álbum abre um perfil da banda e sua lista de faixas. A interface segue o Cobre Desktop: barra lateral, capas circulares e barra de player fixa. O player em tela cheia mostra capa (ou vinil), próxima faixa, qualidade e letras LRCLIB sincronizadas quando disponíveis. Configurações ficam separadas por grupo e categoria na engrenagem, incluindo reprodução e letras.
 
-**[Baixar Cobre TV 0.8.4-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.8.4-rc.1/Cobre-TV-0.8.4-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.8.4-rc.1)
+**[Baixar Cobre TV 0.9.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.9.0-rc.1/Cobre-TV-0.9.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.9.0-rc.1)
 
 ## O que existe hoje
 
@@ -28,16 +28,13 @@ Aplicativo em **protótipo — versão 0.8.4-rc.1** para Android TV e Google TV.
 - Enquanto o app está aberto, presença é enviada periodicamente ao Cobre Server. A TV reporta latência inicial e taxa recebida somente para streams do Desktop, sem enviar nomes ou conteúdo das faixas.
 - HTTP é limitado a IPv4 privado ou endereço Tailscale; HTTPS depende de certificado aceito pelo Android.
 
-## O que falta para ser utilizável
+## Estado desta versão
 
-- Validar descoberta local, pareamento, autorização, capas, reprodução, troca de faixa, renovação de tokens e acesso Tailscale em Android TV/Google TV físico. A busca mDNS requer Desktop 3.13.0 ou posterior.
-- Validar em TV física a continuidade em segundo plano, controles do sistema, troca de faixa e interrupções de rede; implementar retomada após troca de rede e navegação detalhada por faixa.
-- Validar o novo layout, abertura do álbum e foco D-pad em Android TV físico.
-- Formato e qualidade de áudio (codec, bitrate, sample rate, profundidade e Hi-Res) aparecem quando Desktop 3.19.3+ envia esses dados; versões antigas continuam compatíveis, mas não mostram o badge. EQ paramétrico, ReplayGain, visualizer/VU e instalação de atualização assinada ainda requerem integração real à cadeia de áudio e chave persistente.
-- No Mi TV testado, sessão já aprovada foi restaurada e mostrou 463 álbuns/4.610 faixas após reiniciar. Ainda falta repetir o primeiro pareamento por QR e aprovação desde o início.
-- O caminho por Tailscale expirou neste aparelho; acesso fora de casa ainda precisa de configuração do Tailscale na própria TV e validação ponta a ponta.
-- Criar assinatura estável e release instalável depois de validar a migração e a atualização em uma TV real.
-
+- O patch 0.9.0-rc.1 foi compilado, testado e instalado em uma Mi TV: biblioteca (463 álbuns/4.610 faixas), abertura de álbum, tela de reprodução e navegação D-pad foram conferidas. O usuário confirmou que o áudio voltou após remover o processador VU experimental.
+- A saída usa o caminho padrão do Media3/Android. O VU foi retirado desta versão porque sua análise PCM interferia no áudio; equalizador paramétrico e ReplayGain também seguem pendentes de integração DSP real.
+- O layout novo inclui cache de capas em memória e decodificação reduzida, player fixo, telas de artistas/álbuns e player em tela cheia com capa ou vinil, letras quando disponíveis e dados de qualidade recebidos do Desktop.
+- O acesso por Tailscale depende do cliente VPN conectado na TV e no Desktop. Pareamento QR, biblioteca e reprodução já foram validados em versões anteriores; ainda falta validar remotamente nesta versão e continuar testes de retomada após troca de rede.
+- O APK do GitHub é um pacote de depuração/RC, não uma distribuição final assinada. A atualização dentro do app ainda depende de uma assinatura persistente e release assinada.
 ## Compilar
 
 Requer JDK 17 e Android SDK com plataforma 34. No Windows:

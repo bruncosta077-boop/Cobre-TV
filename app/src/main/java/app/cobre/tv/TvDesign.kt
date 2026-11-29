@@ -1,0 +1,329 @@
+package app.cobre.tv
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+
+// ---------------------------------------------------------------------------------------------
+// Paleta. Os valores são atualizados pelo CobreTvTheme (tema claro/escuro e cor do álbum tocando).
+// ---------------------------------------------------------------------------------------------
+internal const val DEFAULT_ACCENT = 0xFFC9773FL
+internal var Copper by mutableStateOf(Color(DEFAULT_ACCENT))
+internal var Copper2 by mutableStateOf(Color(0xFFE6A06A))
+internal var Bg by mutableStateOf(Color(0xFF0C0B0A))
+internal var Panel by mutableStateOf(Color(0xFF171513))
+internal var PanelHi by mutableStateOf(Color(0xFF24211F))
+internal var Hairline by mutableStateOf(Color(0xFF2A2623))
+internal var Muted by mutableStateOf(Color(0xFFA39A92))
+internal var TextPrimary by mutableStateOf(Color(0xFFF3EEE8))
+
+/** Cor do texto/ícone sobre o destaque (preto em destaques claros, branco nos escuros). */
+internal val OnAccent: Color get() = if (Copper.luminance() > 0.55f) Color(0xFF1A1613) else Color.White
+
+// ---------------------------------------------------------------------------------------------
+// Foco do controle remoto: escala suave + anel claro. Funciona com qualquer forma (círculo, cartão…).
+// ---------------------------------------------------------------------------------------------
+internal fun Modifier.tvClickable(
+    shape: Shape,
+    enabled: Boolean = true,
+    focusedScale: Float = 1.05f,
+    ringWidth: Dp = 3.dp,
+    onClick: () -> Unit,
+): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) focusedScale else 1f, tween(120), label = "tv-focus-scale")
+    val interaction = remember { MutableInteractionSource() }
+    this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .onFocusChanged { focused = it.isFocused }
+        .then(if (focused) Modifier.border(ringWidth, TextPrimary, shape) else Modifier)
+        .clip(shape)
+        .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ícones desenhados em Canvas (não dependem de fonte nem de biblioteca de ícones).
+// ---------------------------------------------------------------------------------------------
+internal enum class TvIcon {
+    Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Settings, NowPlaying, Back, Refresh, Vinyl,
+}
+
+@Composable
+internal fun TvIconView(icon: TvIcon, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) { drawTvIcon(icon, tint) }
+}
+
+internal fun DrawScope.drawTvIcon(icon: TvIcon, tint: Color) {
+    val s = size.minDimension / 24f
+    when (icon) {
+        TvIcon.Play -> {
+            fillPoly(tint, s, 8f, 5f, 8f, 19f, 19.5f, 12f)
+        }
+        TvIcon.Pause -> {
+            bar(tint, s, 6.5f, 5f, 4f, 14f, 1.2f)
+            bar(tint, s, 13.5f, 5f, 4f, 14f, 1.2f)
+        }
+        TvIcon.Next -> {
+            fillPoly(tint, s, 5f, 5.5f, 5f, 18.5f, 15f, 12f)
+            bar(tint, s, 16.5f, 5.5f, 2.8f, 13f, 1.2f)
+        }
+        TvIcon.Previous -> {
+            fillPoly(tint, s, 19f, 5.5f, 19f, 18.5f, 9f, 12f)
+            bar(tint, s, 4.7f, 5.5f, 2.8f, 13f, 1.2f)
+        }
+        TvIcon.Shuffle -> {
+            strokePath(tint, s, 2f) { u ->
+                moveTo(3f * u, 7f * u)
+                lineTo(7f * u, 7f * u)
+                cubicTo(12f * u, 7f * u, 12f * u, 17f * u, 17f * u, 17f * u)
+                lineTo(18.5f * u, 17f * u)
+            }
+            strokePath(tint, s, 2f) { u ->
+                moveTo(3f * u, 17f * u)
+                lineTo(7f * u, 17f * u)
+                cubicTo(12f * u, 17f * u, 12f * u, 7f * u, 17f * u, 7f * u)
+                lineTo(18.5f * u, 7f * u)
+            }
+            fillPoly(tint, s, 18f, 4.5f, 18f, 9.5f, 22f, 7f)
+            fillPoly(tint, s, 18f, 14.5f, 18f, 19.5f, 22f, 17f)
+        }
+        TvIcon.Repeat -> {
+            strokePath(tint, s, 2f) { u ->
+                moveTo(4.5f * u, 12f * u)
+                lineTo(4.5f * u, 10f * u)
+                quadraticBezierTo(4.5f * u, 7.5f * u, 7f * u, 7.5f * u)
+                lineTo(16.5f * u, 7.5f * u)
+            }
+            strokePath(tint, s, 2f) { u ->
+                moveTo(19.5f * u, 12f * u)
+                lineTo(19.5f * u, 14f * u)
+                quadraticBezierTo(19.5f * u, 16.5f * u, 17f * u, 16.5f * u)
+                lineTo(7.5f * u, 16.5f * u)
+            }
+            fillPoly(tint, s, 16f, 4.5f, 16f, 10.5f, 20.5f, 7.5f)
+            fillPoly(tint, s, 8f, 13.5f, 8f, 19.5f, 3.5f, 16.5f)
+        }
+        TvIcon.RepeatOne -> {
+            strokePath(tint, s, 2f) { u ->
+                moveTo(4.5f * u, 12f * u)
+                lineTo(4.5f * u, 10f * u)
+                quadraticBezierTo(4.5f * u, 7.5f * u, 7f * u, 7.5f * u)
+                lineTo(16.5f * u, 7.5f * u)
+            }
+            strokePath(tint, s, 2f) { u ->
+                moveTo(19.5f * u, 12f * u)
+                lineTo(19.5f * u, 14f * u)
+                quadraticBezierTo(19.5f * u, 16.5f * u, 17f * u, 16.5f * u)
+                lineTo(7.5f * u, 16.5f * u)
+            }
+            fillPoly(tint, s, 16f, 4.5f, 16f, 10.5f, 20.5f, 7.5f)
+            fillPoly(tint, s, 8f, 13.5f, 8f, 19.5f, 3.5f, 16.5f)
+            strokePath(tint, s, 1.8f) { u ->
+                moveTo(10.6f * u, 10.6f * u)
+                lineTo(12.2f * u, 9.6f * u)
+                lineTo(12.2f * u, 14.4f * u)
+            }
+        }
+        TvIcon.Albums -> {
+            ring(tint, s, 12f, 12f, 8.2f, 1.9f)
+            disc(tint, s, 12f, 12f, 2.3f)
+        }
+        TvIcon.Artists -> {
+            ring(tint, s, 12f, 8f, 3.7f, 1.9f)
+            strokePath(tint, s, 1.9f) { u ->
+                moveTo(5f * u, 20f * u)
+                cubicTo(5f * u, 14.2f * u, 19f * u, 14.2f * u, 19f * u, 20f * u)
+            }
+        }
+        TvIcon.Settings -> {
+            ring(tint, s, 12f, 12f, 3.1f, 1.9f)
+            ring(tint, s, 12f, 12f, 6.6f, 1.9f)
+            line(tint, s, 20.4f, 12f, 22.4f, 12f, 2.2f)
+            line(tint, s, 17.94f, 17.94f, 19.35f, 19.35f, 2.2f)
+            line(tint, s, 12f, 20.4f, 12f, 22.4f, 2.2f)
+            line(tint, s, 6.06f, 17.94f, 4.65f, 19.35f, 2.2f)
+            line(tint, s, 3.6f, 12f, 1.6f, 12f, 2.2f)
+            line(tint, s, 6.06f, 6.06f, 4.65f, 4.65f, 2.2f)
+            line(tint, s, 12f, 3.6f, 12f, 1.6f, 2.2f)
+            line(tint, s, 17.94f, 6.06f, 19.35f, 4.65f, 2.2f)
+        }
+        TvIcon.NowPlaying -> {
+            bar(tint, s, 4.5f, 10f, 3.2f, 9f, 1.4f)
+            bar(tint, s, 10.4f, 4.5f, 3.2f, 14.5f, 1.4f)
+            bar(tint, s, 16.3f, 8f, 3.2f, 11f, 1.4f)
+        }
+        TvIcon.Back -> {
+            strokePath(tint, s, 2.3f) { u ->
+                moveTo(15f * u, 5f * u)
+                lineTo(8f * u, 12f * u)
+                lineTo(15f * u, 19f * u)
+            }
+        }
+        TvIcon.Refresh -> {
+            arc(tint, s, 12f, 12f, 7.5f, 40f, 280f, 2f)
+            fillPoly(tint, s, 20.45f, 10.4f, 20.35f, 4.99f, 15.14f, 9.36f)
+        }
+        TvIcon.Vinyl -> {
+            ring(tint, s, 12f, 12f, 8.4f, 1.9f)
+            ring(tint, s, 12f, 12f, 4.4f, 1.5f)
+            disc(tint, s, 12f, 12f, 1.3f)
+        }
+    }
+}
+
+private fun DrawScope.fillPoly(color: Color, s: Float, vararg p: Float) {
+    val path = Path()
+    path.moveTo(p[0] * s, p[1] * s)
+    var i = 2
+    while (i < p.size) { path.lineTo(p[i] * s, p[i + 1] * s); i += 2 }
+    path.close()
+    drawPath(path, color)
+}
+private fun DrawScope.bar(color: Color, s: Float, x: Float, y: Float, w: Float, h: Float, r: Float) =
+    drawRoundRect(color, Offset(x * s, y * s), Size(w * s, h * s), CornerRadius(r * s, r * s))
+private fun DrawScope.ring(color: Color, s: Float, cx: Float, cy: Float, r: Float, w: Float) =
+    drawCircle(color, radius = r * s, center = Offset(cx * s, cy * s), style = Stroke(width = w * s))
+private fun DrawScope.disc(color: Color, s: Float, cx: Float, cy: Float, r: Float) =
+    drawCircle(color, radius = r * s, center = Offset(cx * s, cy * s))
+private fun DrawScope.line(color: Color, s: Float, x1: Float, y1: Float, x2: Float, y2: Float, w: Float) =
+    drawLine(color, Offset(x1 * s, y1 * s), Offset(x2 * s, y2 * s), strokeWidth = w * s, cap = StrokeCap.Round)
+private fun DrawScope.arc(color: Color, s: Float, cx: Float, cy: Float, r: Float, start: Float, sweep: Float, w: Float) =
+    drawArc(
+        color, start, sweep, false,
+        topLeft = Offset((cx - r) * s, (cy - r) * s), size = Size(2f * r * s, 2f * r * s),
+        style = Stroke(width = w * s, cap = StrokeCap.Round),
+    )
+private fun DrawScope.strokePath(color: Color, s: Float, width: Float, build: Path.(Float) -> Unit) {
+    val path = Path()
+    path.build(s)
+    drawPath(path, color, style = Stroke(width = width * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Componentes básicos
+// ---------------------------------------------------------------------------------------------
+@Composable
+internal fun TvLabel(text: String, modifier: Modifier = Modifier, color: Color = Copper2) {
+    Text(
+        text, color = color, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Medium, letterSpacing = 1.6.sp, maxLines = 1, modifier = modifier,
+    )
+}
+
+@Composable
+internal fun TvPill(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier.border(1.dp, Copper.copy(alpha = .65f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = Copper2, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun TvButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: TvIcon? = null,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
+) {
+    val foreground = if (primary) OnAccent else TextPrimary
+    Row(
+        modifier
+            .height(40.dp)
+            .alpha(if (enabled) 1f else .45f)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .tvClickable(RoundedCornerShape(50), enabled, 1.05f, onClick = onClick)
+            .background(if (primary) Copper else PanelHi)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            TvIconView(icon, foreground, 18.dp)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, color = foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun TvIconButton(
+    icon: TvIcon,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    iconSize: Dp = 22.dp,
+    primary: Boolean = false,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
+) {
+    val tint = when {
+        primary -> OnAccent
+        active -> Copper2
+        else -> TextPrimary
+    }
+    Box(
+        modifier
+            .size(size)
+            .alpha(if (enabled) 1f else .4f)
+            .semantics { contentDescription = description }
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .tvClickable(CircleShape, enabled, if (primary) 1.08f else 1.12f, onClick = onClick)
+            .background(if (primary) Copper else if (active) Copper.copy(alpha = .18f) else Color.Transparent),
+        contentAlignment = Alignment.Center,
+    ) { TvIconView(icon, tint, iconSize) }
+}

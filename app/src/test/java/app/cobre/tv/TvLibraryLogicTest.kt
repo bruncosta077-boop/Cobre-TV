@@ -1,0 +1,77 @@
+package app.cobre.tv
+
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TvLibraryLogicTest {
+    private fun track(id: Int, artist: String = "Artist", album: String = "Album", year: Int = 2000) =
+        DesktopTrack(id, "Song $id", artist, album, year, 200, id)
+
+    private fun album(id: String, artist: String, year: Int, vararg trackIds: Int) =
+        DesktopAlbum(id, "Album $id", artist, trackIds.map { track(it, artist, "Album $id", year) })
+
+    @Test fun artistsAreGroupedIgnoringCaseAndSortedByName() {
+        val entries = buildArtistEntries(
+            listOf(
+                album("a", "black sabbath", 1971, 1),
+                album("b", "Alice in Chains", 1992, 2),
+                album("c", "Black Sabbath", 1970, 3, 4),
+            ),
+        )
+        assertEquals(listOf("Alice in Chains", "black sabbath"), entries.map { it.name })
+        val sabbath = entries[1]
+        assertEquals(2, sabbath.albums.size)
+        assertEquals(3, sabbath.trackCount)
+    }
+
+    @Test fun albumsOfAnArtistAreOrderedByYear() {
+        val entry = buildArtistEntries(listOf(album("late", "Band", 1990, 1), album("early", "Band", 1980, 2))).single()
+        assertEquals(listOf("early", "late"), entry.albums.map { it.id })
+    }
+
+    @Test fun blankArtistGetsReadableDisplayName() {
+        val entry = buildArtistEntries(listOf(album("x", "  ", 2001, 1))).single()
+        assertEquals("Artista desconhecido", entry.displayName)
+    }
+
+    @Test fun albumYearIgnoresMissingYear() {
+        assertEquals(1975, albumYear(album("a", "Band", 1975, 1)))
+        assertNull(albumYear(album("b", "Band", 0, 1)))
+    }
+
+    @Test fun shuffleSampleRespectsLimitAndKeepsOnlyLibraryTracks() {
+        val tracks = (1..50).map { track(it) }
+        val sample = pickShuffleSample(tracks, 10, Random(42))
+        assertEquals(10, sample.size)
+        assertEquals(10, sample.map { it.id }.toSet().size)
+        assertTrue(sample.all { it in tracks })
+    }
+
+    @Test fun shuffleSampleWithSmallLibraryReturnsEverything() {
+        val tracks = (1..3).map { track(it) }
+        assertEquals(setOf(1, 2, 3), pickShuffleSample(tracks, 300, Random(1)).map { it.id }.toSet())
+        assertTrue(pickShuffleSample(emptyList(), 300).isEmpty())
+    }
+
+    @Test fun clockAndDurationFormatting() {
+        assertEquals("0:00", formatClock(0))
+        assertEquals("0:09", formatClock(9_999))
+        assertEquals("1:01", formatClock(61_000))
+        assertEquals("0:00", formatClock(-4_000))
+        assertEquals("3:05", formatTrackDuration(185))
+    }
+
+    @Test fun albumLengthUsesMinutesOrHours() {
+        assertEquals("47 min", formatAlbumLength(47 * 60L))
+        assertEquals("1 h 12 min", formatAlbumLength(72 * 60L))
+        assertEquals("0 min", formatAlbumLength(-5))
+    }
+
+    @Test fun pluralPicksCorrectForm() {
+        assertEquals("1 álbum", plural(1, "álbum", "álbuns"))
+        assertEquals("463 álbuns", plural(463, "álbum", "álbuns"))
+    }
+}

@@ -134,6 +134,8 @@ class DesktopLibraryRepository {
         .appendPath("v1").appendPath("tracks").appendPath(trackId.toString()).appendPath("stream").build()
 
     suspend fun loadCover(origin: String, trackId: Int, grantToken: String): Bitmap? = withContext(Dispatchers.IO) {
+        val cacheKey = "${origin.trim().trimEnd('/')}|$trackId"
+        coverCache.get(cacheKey)?.let { return@withContext it }
         val endpoint = Uri.parse(normalizeOrigin(origin)).buildUpon().appendPath("v1").appendPath("tracks")
             .appendPath(trackId.toString()).appendPath("cover").build()
         val connection = (URL(endpoint.toString()).openConnection() as HttpURLConnection).apply {
@@ -159,8 +161,19 @@ class DesktopLibraryRepository {
                 }
                 output.toByteArray()
             }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            decodeScaled(bytes)?.also { coverCache.put(cacheKey, it) }
         } catch (_: Exception) { null } finally { connection.disconnect() }
+    }
+
+    /** Decodifica reduzindo imagens grandes: a TV mostra capas de no máximo ~700 px e tem pouca memória. */
+    private fun decodeScaled(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        var sample = 1
+        while (longest / (sample * 2) >= MAX_COVER_PIXELS) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
     private fun normalizeOrigin(raw: String): String {
@@ -170,5 +183,12 @@ class DesktopLibraryRepository {
     companion object {
         private const val MAX_CATALOG_BYTES = 8 * 1024 * 1024
         private const val MAX_COVER_BYTES = 1024 * 1024
+        private const val MAX_COVER_PIXELS = 700
+        private const val COVER_CACHE_BYTES = 24 * 1024 * 1024
+
+        /** Cache em memória compartilhado: evita baixar/decodificar a mesma capa a cada rolagem da grade. */
+        private val coverCache = object : android.util.LruCache<String, Bitmap>(COVER_CACHE_BYTES) {
+            override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+        }
     }
 }

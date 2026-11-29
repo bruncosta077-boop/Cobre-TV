@@ -1,5 +1,19 @@
 # Histórico de versões — Cobre TV
 
+## 0.9.0-rc.1 — novo visual, mais próximo do Cobre Desktop
+
+- Nova interface minimalista para controle remoto: barra lateral (Álbuns, Artistas, Tocando agora, Configurações), capas circulares como no Desktop e barra de player fixa na parte de baixo.
+- Foco do D-pad mais claro: anel claro e leve aumento no item selecionado. Ao voltar de um álbum ou artista, a grade mantém a rolagem e o foco no item aberto.
+- Player em tela cheia: capa grande (ou vinil), título, “Próxima faixa / Faltam N faixas”, selo de qualidade e letra sincronizada sempre visível quando disponível. Com a barra de progresso em foco, ◀ ▶ voltam/avançam 10 s. Letras sem tempo rolam com ▲ ▼.
+- Álbum mais direto: Tocar, Aleatório e Sobre a banda, com lista de faixas que destaca a que está tocando. Nova aba Artistas e botão Aleatório para a biblioteca (até 300 faixas sorteadas).
+- Teclas de mídia do controle (tocar/pausar, próxima, anterior) funcionam com o app aberto.
+- Ícones Cobre desenhados no próprio app, sem depender de fonte instalada na TV. Player em tela cheia reúne capa ou vinil giratório, informações da faixa, letras disponíveis e controles grandes para D-pad.
+- Desempenho: capas passam a ter cache em memória e são reduzidas na decodificação; a tela deixou de ser recomposta inteira a cada 500 ms por causa do contador de tempo.
+- A capa e a cor de destaque agora acompanham a faixa atual (importante para a fila aleatória).
+- Testes unitários novos para agrupamento de artistas, sorteio, formatação de tempo e plural.
+- Saída de áudio mantida no sink padrão do Android Media3. Um processador PCM experimental do VU foi removido após causar silêncio durante a reprodução; a TV voltou a avançar a faixa com o caminho padrão e o usuário confirmou retorno do som. O modo VU não está disponível nesta versão.
+- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram. APK instalado na Mi TV; biblioteca, detalhes do álbum, player e navegação por controle conferidos.
+
 ## 0.8.4-rc.1 — qualidade da faixa vinda do Desktop
 
 - O player mostra o formato/codec e a qualidade informados pelo Desktop (por exemplo, FLAC · 24 bit · 96 kHz, MP3 · 320 kbps ou ALAC (M4A)).

@@ -1,0 +1,38 @@
+package app.cobre.tv
+
+import kotlin.random.Random
+
+/** Artista agrupado a partir dos álbuns da biblioteca (comparação sem diferenciar maiúsculas). */
+internal data class TvArtistEntry(val name: String, val albums: List<DesktopAlbum>) {
+    val displayName: String get() = name.ifBlank { "Artista desconhecido" }
+    val trackCount: Int get() = albums.sumOf { it.tracks.size }
+}
+
+internal fun buildArtistEntries(albums: List<DesktopAlbum>): List<TvArtistEntry> =
+    albums.groupBy { it.artist.trim().lowercase() }.values
+        .map { group ->
+            TvArtistEntry(
+                name = group.first().artist.trim(),
+                albums = group.sortedWith(compareBy<DesktopAlbum>({ albumYear(it) ?: Int.MAX_VALUE }, { it.title.lowercase() })),
+            )
+        }
+        .sortedBy { it.displayName.lowercase() }
+
+internal fun albumYear(album: DesktopAlbum): Int? = album.tracks.firstOrNull()?.year?.takeIf { it > 0 }
+
+/** Escolhe até [limit] faixas em ordem aleatória. O limite evita enviar filas gigantes ao serviço de mídia. */
+internal fun pickShuffleSample(tracks: List<DesktopTrack>, limit: Int = 300, random: Random = Random.Default): List<DesktopTrack> =
+    tracks.shuffled(random).take(limit.coerceAtLeast(0))
+
+internal fun formatTrackDuration(seconds: Long): String {
+    val safe = seconds.coerceAtLeast(0L)
+    return "${safe / 60}:${(safe % 60).toString().padStart(2, '0')}"
+}
+
+internal fun formatClock(milliseconds: Long): String = formatTrackDuration(milliseconds / 1000)
+
+/** "47 min" ou "1 h 12 min". */
+internal fun formatAlbumLength(totalSeconds: Long): String {
+    val minutes = (totalSeconds.coerceAtLeast(0L) + 30L) / 60L
+    return if (minutes >= 60) "${minutes / 60} h ${(minutes % 60).toString().padStart(2, '0')} min" else "$minutes min"
+}
