@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -49,6 +51,9 @@ val DesktopTrack.qualityLabel: String
 data class DesktopAlbum(val id: String, val title: String, val artist: String, val tracks: List<DesktopTrack>) {
     val coverTrackId: Int get() = tracks.first().id
 }
+
+/** Miniaturas (grade, ~118 dp) gastam ~4x menos memória que a capa grande (player, detalhe). */
+enum class CoverSize(val maxPixels: Int) { Thumb(320), Full(700) }
 
 /** Loads metadata and stream URLs directly from a paired Desktop. The Cobre Server never carries audio. */
 class DesktopLibraryRepository(context: Context) {
@@ -210,19 +215,51 @@ class DesktopLibraryRepository(context: Context) {
     fun streamUri(origin: String, trackId: Int): Uri = Uri.parse(normalizeOrigin(origin)).buildUpon()
         .appendPath("v1").appendPath("tracks").appendPath(trackId.toString()).appendPath("stream").build()
 
-    suspend fun loadCover(origin: String, trackId: Int, grantToken: String): Bitmap? = withContext(Dispatchers.IO) {
-        val cacheKey = "${origin.trim().trimEnd('/')}|$trackId"
-        coverCache.get(cacheKey)?.let { return@withContext it }
-        val diskFile = coverFile(cacheKey)
-        if (diskFile.isFile && System.currentTimeMillis() - diskFile.lastModified() < COVER_CACHE_TTL_MS) {
-            val cached = runCatching { decodeScaled(diskFile.readBytes()) }.getOrNull()
-            if (cached != null) {
-                diskFile.setLastModified(System.currentTimeMillis())
-                coverCache.put(cacheKey, cached)
-                return@withContext cached
+    /** Capa já em memória (sem rede nem disco): evita o "piscar" ao voltar para itens já vistos na grade. */
+    fun peekCover(origin: String, trackId: Int, size: CoverSize = CoverSize.Full): Bitmap? =
+        coverCache.get(memoryKey(origin, trackId, size))
+
+    /**
+     * Memória -> disco -> rede. Sem token só usa memória e disco (a grade continua com capas offline).
+     * No máximo [MAX_PARALLEL_DOWNLOADS] downloads ao mesmo tempo: rolar a grade rápido não derruba o Desktop.
+     */
+    suspend fun loadCover(origin: String, trackId: Int, grantToken: String, size: CoverSize = CoverSize.Full): Bitmap? =
+        withContext(Dispatchers.IO) {
+            val memoryKey = memoryKey(origin, trackId, size)
+            coverCache.get(memoryKey)?.let { return@withContext it }
+            val diskFile = coverFile("${origin.trim().trimEnd('/')}|$trackId")
+            readDiskCover(diskFile, size, memoryKey)?.let { return@withContext it }
+            if (grantToken.isBlank()) return@withContext null
+            downloadGate.withPermit {
+                // Outro pedido pode ter baixado esta capa enquanto esperávamos a nossa vez.
+                coverCache.get(memoryKey)?.let { return@withPermit it }
+                readDiskCover(diskFile, size, memoryKey)?.let { return@withPermit it }
+                downloadCover(origin, trackId, grantToken, diskFile, size, memoryKey)
             }
-            diskFile.delete()
         }
+
+    private fun readDiskCover(file: java.io.File, size: CoverSize, memoryKey: String): Bitmap? {
+        if (!file.isFile || System.currentTimeMillis() - file.lastModified() >= COVER_CACHE_TTL_MS) return null
+        val bitmap = runCatching { decodeScaled(file.readBytes(), size) }.getOrNull()
+        if (bitmap == null) {
+            file.delete()
+            return null
+        }
+        // Marca o uso (para descartar os mais antigos) sem regravar a data a cada leitura.
+        val now = System.currentTimeMillis()
+        if (now - file.lastModified() > TOUCH_INTERVAL_MS) file.setLastModified(now)
+        coverCache.put(memoryKey, bitmap)
+        return bitmap
+    }
+
+    private fun downloadCover(
+        origin: String,
+        trackId: Int,
+        grantToken: String,
+        diskFile: java.io.File,
+        size: CoverSize,
+        memoryKey: String,
+    ): Bitmap? {
         val endpoint = Uri.parse(normalizeOrigin(origin)).buildUpon().appendPath("v1").appendPath("tracks")
             .appendPath(trackId.toString()).appendPath("cover").build()
         val connection = (URL(endpoint.toString()).openConnection() as HttpURLConnection).apply {
@@ -232,9 +269,9 @@ class DesktopLibraryRepository(context: Context) {
             setRequestProperty("Authorization", "Bearer $grantToken")
             setRequestProperty("Cache-Control", "no-store")
         }
-        try {
+        return try {
             val contentLength = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
-            if (connection.responseCode != HttpURLConnection.HTTP_OK || contentLength > MAX_COVER_BYTES) return@withContext null
+            if (connection.responseCode != HttpURLConnection.HTTP_OK || contentLength > MAX_COVER_BYTES) return null
             val bytes = connection.inputStream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -243,28 +280,44 @@ class DesktopLibraryRepository(context: Context) {
                     val read = input.read(buffer)
                     if (read < 0) break
                     total += read
-                    if (total > MAX_COVER_BYTES) return@withContext null
+                    if (total > MAX_COVER_BYTES) return null
                     output.write(buffer, 0, read)
                 }
                 output.toByteArray()
             }
-            decodeScaled(bytes)?.also { bitmap ->
-                coverCache.put(cacheKey, bitmap)
-                saveCover(diskFile, bitmap)
-            }
+            val full = decodeScaled(bytes, CoverSize.Full) ?: return null
+            saveCover(diskFile, full)
+            val result = if (size == CoverSize.Full) full else scaleToLongestSide(full, size.maxPixels)
+            coverCache.put(memoryKey, result)
+            result
         } catch (_: Exception) { null } finally { connection.disconnect() }
     }
 
-    /** Decodifica reduzindo imagens grandes: a TV mostra capas de no máximo ~700 px e tem pouca memória. */
-    private fun decodeScaled(bytes: ByteArray): Bitmap? {
+    private fun scaleToLongestSide(source: Bitmap, longestSide: Int): Bitmap {
+        val longest = maxOf(source.width, source.height)
+        if (longest <= longestSide) return source
+        val ratio = longestSide.toFloat() / longest
+        return Bitmap.createScaledBitmap(
+            source,
+            (source.width * ratio).toInt().coerceAtLeast(1),
+            (source.height * ratio).toInt().coerceAtLeast(1),
+            true,
+        )
+    }
+
+    /** Capa grande: no máximo ~700 px (limite de memória). Miniatura: a menor redução que ainda mantém ~320 px. */
+    private fun decodeScaled(bytes: ByteArray, size: CoverSize): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
-        while (longest / sample > MAX_COVER_PIXELS) sample *= 2
+        if (size == CoverSize.Thumb) sample = coverSampleSize(longest, size.maxPixels)
+        else while (longest / sample > MAX_COVER_PIXELS) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
+
+    private fun memoryKey(origin: String, trackId: Int, size: CoverSize) = "${origin.trim().trimEnd('/')}|$trackId#${size.maxPixels}"
 
     private fun normalizeOrigin(raw: String): String {
         return TvNetworkEndpoint.normalize(raw, "Cobre Desktop")
@@ -280,7 +333,11 @@ class DesktopLibraryRepository(context: Context) {
             val temp = java.io.File(coverCacheDir, "${file.name}.tmp")
             temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
             if (!temp.renameTo(file)) temp.delete()
-            trimDiskCoverCache()
+            val now = System.currentTimeMillis()
+            if (now - lastTrimAtMs > TRIM_INTERVAL_MS) {
+                lastTrimAtMs = now
+                trimDiskCoverCache()
+            }
         }
     }
 
@@ -313,6 +370,12 @@ class DesktopLibraryRepository(context: Context) {
         private const val COVER_CACHE_BYTES = 48 * 1024 * 1024
         private const val COVER_CACHE_MAX_BYTES = 512L * 1024 * 1024
         private const val COVER_CACHE_TTL_MS = 60L * 24 * 60 * 60 * 1000
+        private const val TOUCH_INTERVAL_MS = 60L * 60 * 1000
+        private const val TRIM_INTERVAL_MS = 60_000L
+        private const val MAX_PARALLEL_DOWNLOADS = 4
+
+        @Volatile private var lastTrimAtMs = 0L
+        private val downloadGate = Semaphore(MAX_PARALLEL_DOWNLOADS)
 
         /** Cache em memória compartilhado: evita baixar/decodificar a mesma capa a cada rolagem da grade. */
         private val coverCache = object : android.util.LruCache<String, Bitmap>(COVER_CACHE_BYTES) {

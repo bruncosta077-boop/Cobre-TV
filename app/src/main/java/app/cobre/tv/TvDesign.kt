@@ -97,7 +97,7 @@ internal fun Modifier.tvClickable(
 // Ícones desenhados em Canvas (não dependem de fonte nem de biblioteca de ícones).
 // ---------------------------------------------------------------------------------------------
 internal enum class TvIcon {
-    Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Replay, Settings, NowPlaying, Lyrics, SignalPath, Back, Refresh, Vinyl, Palette, Computer, Info, Close, Backup,
+    Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Replay, Settings, NowPlaying, Lyrics, SignalPath, Timer, Back, Refresh, Vinyl, Palette, Computer, Info, Close, Backup,
 }
 
 @Composable
@@ -242,6 +242,12 @@ internal fun DrawScope.drawTvIcon(icon: TvIcon, tint: Color) {
             line(tint, s, 4f, 14f, 10f, 14f, 1.8f)
             line(tint, s, 17f, 5f, 17f, 16f, 1.8f)
             ring(tint, s, 15.2f, 17f, 2f, 1.6f)
+        }
+        TvIcon.Timer -> {
+            ring(tint, s, 12f, 13.5f, 7f, 1.9f)
+            line(tint, s, 12f, 13.5f, 12f, 9.5f, 1.9f)
+            line(tint, s, 9.5f, 3.5f, 14.5f, 3.5f, 2f)
+            line(tint, s, 12f, 3.5f, 12f, 6.5f, 2f)
         }
         TvIcon.SignalPath -> {
             line(tint, s, 2.5f, 12f, 6f, 12f, 2f)

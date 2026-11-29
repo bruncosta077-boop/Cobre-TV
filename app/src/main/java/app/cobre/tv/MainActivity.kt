@@ -319,6 +319,12 @@ private fun CobreTvContent(
     var lastOpenedArtist by remember { mutableStateOf<String?>(null) }
     val albumGridState = rememberLazyGridState()
     val artistGridState = rememberLazyGridState()
+    var sleepMinutes by remember { mutableIntStateOf(0) }
+    var sleepRemainingMs by remember { mutableLongStateOf(0L) }
+    var resumeAttempted by remember { mutableStateOf(false) }
+    val resumePrefs = remember(context) { context.getSharedPreferences(CobrePlaybackService.RESUME_PREFS, android.content.Context.MODE_PRIVATE) }
+    // Faixa pelo mediaId: continua certa após mover/remover itens da fila, aplicar o EQ ou reabrir o app tocando.
+    val trackIndexMap = remember(albums) { buildTrackIndex(albums) }
 
     fun applyAudioDsp(config: TvAudioDspConfig) {
         audioDspConfig = config
@@ -443,7 +449,10 @@ private fun CobreTvContent(
                 nowPlaying = mediaItem?.mediaMetadata?.title?.toString().orEmpty()
                 trackIndex = player.currentMediaItemIndex
             }
-            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { queueRevision++ }
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                queueRevision++
+                trackIndex = player.currentMediaItemIndex
+            }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                 shuffleEnabled = shuffleModeEnabled
                 settingsPrefs.edit().putBoolean("shuffle", shuffleModeEnabled).apply()
@@ -457,8 +466,14 @@ private fun CobreTvContent(
         onDispose { player.removeListener(listener) }
     }
 
+    fun mediaItemFor(track: DesktopTrack): MediaItem = MediaItem.Builder()
+        .setMediaId(track.id.toString())
+        .setUri(desktopRepository.streamUri(desktopAddress, track.id))
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).build())
+        .build()
+
     fun playAlbum(album: DesktopAlbum, startIndex: Int = 0) {
-        if (activeGrantToken.isBlank()) {
+        if (desktopAddress.isBlank() || idRepository.desktopGrantId == null) {
             connectionMessage = "Conecte e autorize o computador antes de reproduzir."
             connectionError = true
             return
@@ -470,12 +485,7 @@ private fun CobreTvContent(
                 val grant = idRepository.refreshDesktopGrant()
                 activeGrantToken = grant.token
                 CobrePlaybackService.updateAuthorization(grant.token)
-                val items = album.tracks.map { track ->
-                    MediaItem.Builder()
-                        .setUri(desktopRepository.streamUri(desktopAddress, track.id))
-                        .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).build())
-                        .build()
-                }
+                val items = album.tracks.map(::mediaItemFor)
                 val firstIndex = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
                 player.setMediaItems(items, firstIndex, 0L)
                 trackIndex = firstIndex
@@ -516,6 +526,7 @@ private fun CobreTvContent(
                             runCatching {
                                 val grant = idRepository.refreshDesktopGrant()
                                 activeGrantToken = grant.token
+                                CobrePlaybackService.updateAuthorization(grant.token)
                                 val catalog = desktopRepository.load(desktopAddress, grant.token, accountEmail)
                                 albums = catalog
                                 connectionMessage = "Computador conectado · ${catalog.sumOf { it.tracks.size }} faixas em ${catalog.size} álbuns."
@@ -536,8 +547,9 @@ private fun CobreTvContent(
         }
     }
 
-    LaunchedEffect(accountEmail, sessionReady) {
+    LaunchedEffect(accountEmail, sessionReady, playing, trackIndex) {
         if (accountEmail.isBlank() || !sessionReady) return@LaunchedEffect
+        delay(600L) // junta várias trocas rápidas de faixa em um único envio
         while (isActive) {
             runCatching {
                 val metadata = player.currentMediaItem?.mediaMetadata
@@ -611,19 +623,21 @@ private fun CobreTvContent(
     }
 
     val currentTitle = player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty().ifBlank { nowPlaying }
+    val currentTrack = trackIndexMap.track(player.currentMediaItem?.mediaId)
     val currentArtist = player.currentMediaItem?.mediaMetadata?.artist?.toString().orEmpty()
-        .ifBlank { selectedAlbum?.artist.orEmpty() }
+        .ifBlank { currentTrack?.artist.orEmpty() }
     val currentAlbumTitle = player.currentMediaItem?.mediaMetadata?.albumTitle?.toString().orEmpty()
-        .ifBlank { selectedAlbum?.title.orEmpty() }
-    val currentTrack = selectedAlbum?.tracks?.getOrNull(trackIndex)
-    LaunchedEffect(currentTrack?.id, desktopAddress, activeGrantToken) {
-        val track = currentTrack
-        if (track == null || activeGrantToken.isBlank()) onAlbumAccent(Color(DEFAULT_ACCENT))
+        .ifBlank { currentTrack?.album.orEmpty() }
+    val currentCoverTrackId = currentTrack?.let(trackIndexMap::coverTrackIdFor)
+    LaunchedEffect(currentCoverTrackId, desktopAddress, activeGrantToken) {
+        val coverId = currentCoverTrackId
+        if (coverId == null) onAlbumAccent(Color(DEFAULT_ACCENT))
         else {
-            val art = desktopRepository.loadCover(desktopAddress, track.id, activeGrantToken)
+            val art = desktopRepository.loadCover(desktopAddress, coverId, activeGrantToken)
             onAlbumAccent(art?.let(::albumAccentColor) ?: Color(DEFAULT_ACCENT))
         }
     }
+    val currentTrackState = rememberUpdatedState(currentTrack)
     LaunchedEffect(showNowPlaying, lookupLyrics, currentTitle, currentArtist, currentAlbumTitle, trackIndex) {
         lyrics = null
         if (showNowPlaying && lookupLyrics && currentTitle.isNotBlank() && currentArtist.isNotBlank()) {
@@ -635,12 +649,32 @@ private fun CobreTvContent(
     LaunchedEffect(player) {
         while (isActive) {
             playerPositionMs = player.currentPosition.coerceAtLeast(0L)
-            playerDurationMs = player.duration.takeIf { it > 0 } ?: 0L
+            playerDurationMs = player.duration.takeIf { it > 0 } ?: ((currentTrackState.value?.durationSeconds ?: 0L) * 1_000L)
+            // O timer de sono vive no serviço (continua mesmo com a tela fechada); aqui só lemos o que falta.
+            sleepRemainingMs = CobrePlaybackService.sleepRemainingMs()
+            if (sleepRemainingMs == 0L) sleepMinutes = 0
             streamMeasurement = CobrePlaybackService.recentMeasurement()
             listeningHistoryRevision = TvListeningHistory.revision
             delay(500L)
         }
     }
+    // Continuar de onde parou: recoloca a última fila (pausada) assim que a biblioteca estiver disponível.
+    LaunchedEffect(albums.isNotEmpty()) {
+        if (albums.isEmpty() || resumeAttempted) return@LaunchedEffect
+        resumeAttempted = true
+        if (player.mediaItemCount > 0) return@LaunchedEffect
+        val state = TvResumeCodec.decode(resumePrefs.getString(CobrePlaybackService.RESUME_KEY, null)) ?: return@LaunchedEffect
+        val tracks = state.trackIds.mapNotNull { trackIndexMap.track(it) }
+        if (tracks.isEmpty()) return@LaunchedEffect
+        val currentId = state.trackIds.getOrNull(state.index)
+        val start = tracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        player.setMediaItems(tracks.map(::mediaItemFor), start, state.positionMs)
+        player.shuffleModeEnabled = state.shuffle
+        player.repeatMode = state.repeatMode
+        trackIndex = start
+        // Sem prepare() aqui: nada é baixado até o usuário apertar tocar.
+    }
+
     LaunchedEffect(ambientEnabled, ambientDelayMinutes, playing, busy) {
         while (isActive) {
             delay(1_000L)
@@ -650,9 +684,11 @@ private fun CobreTvContent(
             }
         }
     }
-    val playerCover by produceState<android.graphics.Bitmap?>(null, currentTrack?.id, desktopAddress, activeGrantToken) {
-        val track = currentTrack
-        value = if (track == null || activeGrantToken.isBlank()) null else desktopRepository.loadCover(desktopAddress, track.id, activeGrantToken)
+    val playerCover by produceState<android.graphics.Bitmap?>(
+        currentCoverTrackId?.let { desktopRepository.peekCover(desktopAddress, it) },
+        currentCoverTrackId, desktopAddress, activeGrantToken,
+    ) {
+        value = currentCoverTrackId?.let { desktopRepository.loadCover(desktopAddress, it, activeGrantToken) } ?: value
     }
     val hasQueue = player.mediaItemCount > 0
     val queueItems = remember(queueRevision, trackIndex) {
@@ -667,7 +703,9 @@ private fun CobreTvContent(
         }
     }
     val nextIndex = player.nextMediaItemIndex
-    val nextTitle = if (hasQueue && nextIndex >= 0) selectedAlbum?.tracks?.getOrNull(nextIndex)?.title else null
+    val nextTitle = if (hasQueue && nextIndex >= 0 && nextIndex < player.mediaItemCount && nextIndex != player.currentMediaItemIndex) {
+        player.getMediaItemAt(nextIndex).mediaMetadata.title?.toString()
+    } else null
     val remainingTracks = if (hasQueue && !shuffleEnabled) (player.mediaItemCount - trackIndex - 1).coerceAtLeast(0) else null
     val artistEntries = remember(albums) { buildArtistEntries(albums) }
     val favoriteAlbums = remember(albums, favoriteAlbumIds) { albums.filter { it.id in favoriteAlbumIds } }
@@ -705,7 +743,20 @@ private fun CobreTvContent(
         player.repeatMode = repeatMode
         settingsPrefs.edit().putInt("repeat-mode", repeatMode).apply()
     }
-    fun togglePlayPause() { if (player.isPlaying) player.pause() else player.play() }
+    fun togglePlayPause() {
+        if (player.isPlaying) player.pause()
+        else {
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            player.play()
+        }
+    }
+    fun cycleSleepTimer() {
+        // Timer ativo mas a tela não sabe quantos minutos (app reaberto): o primeiro toque desliga.
+        val runningUnknown = sleepMinutes == 0 && CobrePlaybackService.sleepRemainingMs() > 0L
+        sleepMinutes = if (runningUnknown) 0 else TvSleepTimer.next(sleepMinutes)
+        CobrePlaybackService.startSleepTimer(sleepMinutes)
+        sleepRemainingMs = CobrePlaybackService.sleepRemainingMs()
+    }
     fun seekBy(deltaMs: Long) {
         val limit = if (playerDurationMs > 0) playerDurationMs else Long.MAX_VALUE
         player.seekTo((player.currentPosition + deltaMs).coerceIn(0L, limit))
@@ -753,7 +804,13 @@ private fun CobreTvContent(
             TvQueueScreen(
                 items = queueItems,
                 onBack = { showQueue = false },
-                onPlay = { index -> player.seekTo(index, 0L); player.play(); showQueue = false; showNowPlaying = true },
+                onPlay = { index ->
+                    player.seekTo(index, 0L)
+                    if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                    player.play()
+                    showQueue = false
+                    showNowPlaying = true
+                },
                 onMove = { from, to -> player.moveMediaItem(from, to); queueRevision++ },
                 onRemove = { index -> player.removeMediaItem(index); queueRevision++ },
             )
@@ -778,6 +835,8 @@ private fun CobreTvContent(
                 lyricsLoading = lyricsLoading,
                 lyricsEnabled = lookupLyrics,
                 onAudioCheck = { showAudioChecker = true },
+                sleepRemainingMs = { sleepRemainingMs },
+                onSleepTimer = { cycleSleepTimer() },
                 onBack = { showNowPlaying = false },
                 onQueue = { showQueue = true },
                 onArtist = { viewingArtist = currentArtist; showNowPlaying = false },
@@ -840,7 +899,7 @@ private fun CobreTvContent(
                                 origin = desktopAddress,
                                 token = activeGrantToken,
                                 repository = desktopRepository,
-                                currentTrackId = if (selectedAlbum?.id == openAlbum.id) currentTrack?.id else null,
+                                currentTrackId = currentTrack?.id,
                                 busy = busy,
                                 onPlayAll = { setShuffle(false); playAlbum(openAlbum) },
                                 onShuffle = { setShuffle(true); playAlbum(openAlbum, kotlin.random.Random.nextInt(openAlbum.tracks.size)) },
@@ -887,7 +946,7 @@ private fun CobreTvContent(
                                 restoreAlbumId = lastOpenedAlbumId,
                                 onFocusRestored = { lastOpenedAlbumId = null },
                                 busy = busy,
-                                canRefresh = activeGrantToken.isNotBlank(),
+                                canRefresh = desktopAddress.isNotBlank() && accountEmail.isNotBlank(),
                                 statusMessage = statusMessage,
                                 statusIsError = connectionError,
                                 onOpen = { lastOpenedAlbumId = it.id; viewingAlbum = it },

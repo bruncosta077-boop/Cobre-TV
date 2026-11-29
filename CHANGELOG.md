@@ -1,3 +1,16 @@
+## 0.20.0-rc.1 — continuidade, recuperação de erros e capas mais rápidas
+
+- **Continuar de onde parou:** o serviço de reprodução guarda a fila (só ids de faixa), a posição, o aleatório e a repetição, mesmo com o app fechado, e ao abrir o app a TV recoloca tudo pausado. Nada é baixado até apertar tocar.
+- **Sem “play mudo”:** se a permissão do Desktop expira com a música pausada, ou a rede oscila, o player renova a permissão e tenta de novo (2 s, 5 s, 10 s). Faixa com defeito é pulada; depois de várias falhas seguidas ele para e explica o motivo. Vale também para o player recriado ao aplicar o EQ.
+- **Timer de sono** no player (15, 30, 45, 60 ou 90 min): o volume desce nos últimos 15 s e a música pausa. Roda no serviço, então continua valendo se você sair do app. O selo mostra o tempo restante.
+- **Faixa atual correta após mexer na fila:** a TV identifica a faixa pelo `mediaId` do Media3. Antes, mover ou remover itens da fila, aplicar o EQ ou reabrir o app tocando podia mostrar capa, cor, qualidade e “Próxima” de outra faixa.
+- **Capas:** uma imagem por álbum (antes: uma por faixa tocada), miniaturas de ~320 px na grade (≈4x menos memória, então cabem muito mais no cache), no máximo 4 downloads simultâneos e limpeza do cache em disco no máximo 1 vez por minuto. As capas aparecem do cache mesmo sem token.
+- **Atualizar biblioteca** volta a funcionar quando a permissão está expirada (antes o botão ficava desligado).
+- A presença na conta é enviada assim que a faixa ou o estado muda, não só a cada 20 s.
+- Wi-Fi mantido ativo durante a reprodução (`WAKE_MODE_NETWORK`) e tempos limite de rede mais folgados.
+- Testes unitários novos: índice de faixas, retomada, política de recuperação e timer de sono.
+- **Pendente:** compilar e validar na TV. Este pacote foi escrito sem Android SDK e Gradle, então a primeira execução real é a do CI e da Mi TV.
+
 ## 0.19.0-rc.1 — identidade e processamento de áudio
 
 - Na tela principal da biblioteca, a marca mostra o símbolo e “Cobre”. No player, na fila e nas outras telas a marca fica só com o símbolo. No modo ambiente, o símbolo foi reduzido e movido para o canto, com pouca opacidade; quando não há capa, o visual central usa um vinil discreto.

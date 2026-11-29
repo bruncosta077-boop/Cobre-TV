@@ -168,9 +168,12 @@ internal fun TvCover(
     repository: DesktopLibraryRepository,
     shape: Shape,
     modifier: Modifier = Modifier,
+    thumbnail: Boolean = false,
 ) {
-    val bitmap by produceState<Bitmap?>(null, trackId, origin, token) {
-        value = if (token.isBlank()) null else repository.loadCover(origin, trackId, token)
+    val size = if (thumbnail) CoverSize.Thumb else CoverSize.Full
+    // Começa pela cópia em memória (sem "piscar") e só depois consulta disco/rede; sem token ainda usa o cache.
+    val bitmap by produceState<Bitmap?>(repository.peekCover(origin, trackId, size), trackId, origin, token, thumbnail) {
+        value = repository.loadCover(origin, trackId, token, size) ?: value
     }
     val image = remember(bitmap) { bitmap?.asImageBitmap() }
     Box(modifier.clip(shape).background(PanelHi), contentAlignment = Alignment.Center) {
@@ -203,6 +206,7 @@ private fun CoverGridItem(
         TvCover(
             trackId, title, origin, token, repository, CircleShape,
             Modifier.size(118.dp).focusRequester(requester).tvClickable(CircleShape, focusedScale = 1.08f, onClick = onClick),
+            thumbnail = true,
         )
         Spacer(Modifier.height(10.dp))
         Text(
@@ -319,7 +323,7 @@ internal fun TvAlbumsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TvCover(dailyAlbum.coverTrackId, dailyAlbum.title, origin, token, repository, RoundedCornerShape(10.dp), Modifier.size(58.dp))
+                TvCover(dailyAlbum.coverTrackId, dailyAlbum.title, origin, token, repository, RoundedCornerShape(10.dp), Modifier.size(58.dp), thumbnail = true)
                 Column(Modifier.weight(1f)) {
                     TvLabel("ÁLBUM DO DIA", color = Copper2)
                     Text(dailyAlbum.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -842,6 +846,8 @@ internal fun TvNowPlayingScreen(
     onNext: () -> Unit,
     onCycleRepeat: () -> Unit,
     onAudioCheck: () -> Unit,
+    sleepRemainingMs: () -> Long = { 0L },
+    onSleepTimer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var visual by remember { mutableStateOf(TvPlayerVisual.Cover) }
@@ -866,6 +872,17 @@ internal fun TvNowPlayingScreen(
                 Spacer(Modifier.width(8.dp))
                 TvIconButton(TvIcon.Back, "Voltar à biblioteca", onBack, size = 40.dp, iconSize = 20.dp)
                 TvLabel("TOCANDO AGORA", Modifier.padding(start = 12.dp).weight(1f))
+                val sleepLeft = sleepRemainingMs()
+                if (sleepLeft > 0L) {
+                    TvPill(formatSleepRemaining(sleepLeft))
+                    Spacer(Modifier.width(8.dp))
+                }
+                TvIconButton(
+                    TvIcon.Timer,
+                    if (sleepLeft > 0L) "Timer de sono ativo. Toque para trocar o tempo ou desligar" else "Timer de sono",
+                    onSleepTimer, size = 40.dp, iconSize = 20.dp, active = sleepLeft > 0L,
+                )
+                Spacer(Modifier.width(8.dp))
                 TvIconButton(TvIcon.NowPlaying, "Abrir fila de reprodução", onQueue, size = 40.dp, iconSize = 20.dp)
                 Spacer(Modifier.width(8.dp))
                 TvIconButton(

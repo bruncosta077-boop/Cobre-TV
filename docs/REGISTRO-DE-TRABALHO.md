@@ -1,3 +1,10 @@
+## 2026-11-29 — Cobre TV 0.20.0-rc.1: continuidade e robustez (patch recebido)
+
+- Novos arquivos: `TvTrackIndex.kt` (faixa por `mediaId` e capa por álbum), `TvResumeState.kt` (retomada), `TvPlaybackRecovery.kt` (política de recuperação) e `TvSleepTimer.kt`.
+- `CobrePlaybackService`: listener de erro, salvamento da fila e timer de sono ficam no serviço (valem com a tela fechada); o listener é adicionado em `buildPlayer` para valer também no player recriado pelo EQ; `WAKE_MODE_NETWORK` (permissão `WAKE_LOCK`) e timeouts HTTP de 10 s/20 s.
+- `DesktopLibraryRepository`: `CoverSize` (miniatura/grande), `peekCover`, semáforo de 4 downloads e limpeza de disco com intervalo. Caches de catálogo e capas da 0.18/0.19 foram mantidos.
+- Limitação conhecida: escrito em ambiente sem Android SDK/Gradle; os testes unitários novos não foram executados lá. Rodar `testDebugUnitTest`, `lintDebug` e `assembleDebug` e conferir na TV: retomar fila, play após longa pausa, timer de sono e mover itens da fila.
+
 ## 2026-11-29 — Cobre TV 0.18.0-rc.1: visual, tipografia e cache ampliado
 
 - Aparência agora oferece fonte do sistema/serifada/monoespaçada, tamanho 100%, 110% ou 120% e cor automática/alto contraste/cobre. Padrão em 110%; preferências ficam salvas e no backup.

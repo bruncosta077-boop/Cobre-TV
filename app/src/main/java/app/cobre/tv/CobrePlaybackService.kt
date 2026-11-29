@@ -3,11 +3,16 @@ package app.cobre.tv
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
+import android.widget.Toast
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
@@ -17,6 +22,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -31,12 +37,18 @@ class CobrePlaybackService : MediaSessionService() {
     private lateinit var httpFactory: DefaultHttpDataSource.Factory
     private var mediaSession: MediaSession? = null
     private val streamMetrics = TvStreamMetrics()
+    private val recovery = TvPlaybackRecovery()
+    private var recoveryJob: Job? = null
+    private var sleepJob: Job? = null
+    @Volatile private var sleepDeadlineMs = 0L
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
         super.onCreate()
         httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(false)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(20_000)
             .setTransferListener(streamMetrics)
         val idRepository = TvIdRepository(this)
         idRepository.desktopGrantToken?.let(::setAuthorization)
@@ -51,6 +63,12 @@ class CobrePlaybackService : MediaSessionService() {
             .setSessionActivity(openApp)
             .build()
         activeService = this
+        serviceScope.launch {
+            while (isActive) {
+                delay(RESUME_SAVE_INTERVAL_MS)
+                if (player.isPlaying) saveResumeSnapshot()
+            }
+        }
         serviceScope.launch {
             while (isActive) {
                 delay(GRANT_REFRESH_INTERVAL_MS)
@@ -118,7 +136,7 @@ class CobrePlaybackService : MediaSessionService() {
                     .build()
             }
         }
-        return ExoPlayer.Builder(this, renderersFactory)
+        val built = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, httpFactory)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -128,7 +146,100 @@ class CobrePlaybackService : MediaSessionService() {
                 true,
             )
             .setHandleAudioBecomingNoisy(true)
+            // Mantém o Wi-Fi ativo durante a música: evita engasgos quando a TV entra em modo ambiente/descanso.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        // Cada player novo (inclusive o recriado ao aplicar o EQ) ganha a mesma recuperação de erros.
+        built.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) = recoverFromError(error)
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) recovery.reset()
+            }
+            // Continuar de onde parou: a fila é salva aqui (não na tela) para valer com o app fechado.
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) saveResumeSnapshot() }
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = saveResumeSnapshot()
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = saveResumeSnapshot()
+        })
+        return built
+    }
+
+    /**
+     * Falhas de rede e permissão expirada (ex.: música pausada por horas) não podem deixar o play mudo.
+     * Renova a permissão e tenta de novo; faixa com defeito é pulada; só avisa quando não há mais o que tentar.
+     */
+    private fun recoverFromError(error: PlaybackException) {
+        val httpStatus = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+        when (val action = recovery.next(classifyPlaybackFailure(error.errorCode, httpStatus))) {
+            is TvRecoveryAction.Retry -> {
+                recoveryJob?.cancel()
+                recoveryJob = serviceScope.launch {
+                    delay(action.delayMs)
+                    if (action.refreshGrant) {
+                        runCatching {
+                            val idRepository = TvIdRepository(this@CobrePlaybackService)
+                            idRepository.restoreSession()
+                            idRepository.refreshDesktopGrant()
+                        }.onSuccess { grant -> setAuthorization(grant.token) }
+                    }
+                    player.prepare()
+                }
+            }
+            is TvRecoveryAction.SkipTrack -> {
+                toast(action.message)
+                if (player.hasNextMediaItem()) {
+                    player.seekToNextMediaItem()
+                    player.prepare()
+                }
+            }
+            is TvRecoveryAction.GiveUp -> toast(action.message)
+        }
+    }
+
+    /** Guarda só ids de faixa, posição e modos; nunca caminhos, tokens ou endereços. */
+    private fun saveResumeSnapshot() {
+        if (!::player.isInitialized || player.mediaItemCount == 0) return
+        val ids = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaId.toIntOrNull() }
+        val state = TvResumeCodec.build(
+            queueIds = ids,
+            currentId = player.currentMediaItem?.mediaId?.toIntOrNull(),
+            positionMs = player.currentPosition,
+            shuffle = player.shuffleModeEnabled,
+            repeatMode = player.repeatMode,
+        ) ?: return
+        getSharedPreferences(RESUME_PREFS, Context.MODE_PRIVATE).edit().putString(RESUME_KEY, TvResumeCodec.encode(state)).apply()
+    }
+
+    /** Timer de sono: o volume desce nos últimos 15 s e a música pausa. Roda no serviço, então vale com a tela fechada. */
+    private fun startSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        if (minutes <= 0) {
+            sleepDeadlineMs = 0L
+            runCatching { player.volume = 1f }
+            return
+        }
+        val deadline = SystemClock.elapsedRealtime() + minutes * 60_000L
+        sleepDeadlineMs = deadline
+        sleepJob = serviceScope.launch {
+            try {
+                while (isActive) {
+                    val remaining = deadline - SystemClock.elapsedRealtime()
+                    if (remaining <= 0L) break
+                    runCatching { player.volume = TvSleepTimer.volume(remaining) }
+                    delay(1_000L)
+                }
+                if (isActive) {
+                    player.pause()
+                    toast("Timer de sono encerrado")
+                }
+            } finally {
+                if (sleepDeadlineMs == deadline) sleepDeadlineMs = 0L
+                runCatching { player.volume = 1f }
+            }
+        }
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
     }
 
     private fun rebuildPlayerWithProcessing(config: TvAudioDspConfig) {
@@ -156,6 +267,9 @@ class CobrePlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onDestroy() {
+        saveResumeSnapshot()
+        sleepJob?.cancel()
+        recoveryJob?.cancel()
         serviceScope.cancel()
         activeService = null
         mediaSession?.release()
@@ -174,7 +288,20 @@ class CobrePlaybackService : MediaSessionService() {
 
     companion object {
         private const val GRANT_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
+        private const val RESUME_SAVE_INTERVAL_MS = 10_000L
+        internal const val RESUME_PREFS = "cobre-tv-resume"
+        internal const val RESUME_KEY = "state"
         @Volatile private var activeService: CobrePlaybackService? = null
+
+        fun startSleepTimer(minutes: Int) {
+            activeService?.startSleepTimer(minutes)
+        }
+
+        /** Tempo restante do timer de sono (0 = desligado). */
+        fun sleepRemainingMs(): Long {
+            val deadline = activeService?.sleepDeadlineMs ?: return 0L
+            return if (deadline <= 0L) 0L else (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        }
 
         /** Update the stream header after Cobre ID grants or renews a Desktop token. */
         fun updateAuthorization(token: String) {
