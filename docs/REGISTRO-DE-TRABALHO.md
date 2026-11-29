@@ -6,6 +6,7 @@
 - Próximas prioridades anotadas: reduzir tamanho/peso visual dos ícones de navegação para uma TV; encurtar o fluxo de entrada e conexão em um único caminho; adicionar filtros de biblioteca. Preservar os controles grandes apenas onde são importantes para foco e uso com D-pad.
 - Integração seguinte: sessão compartilhada de reprodução entre Desktop, Mobile e TV. O dispositivo que toca deve publicar “tocando agora” e aceitar comandos dos outros aparelhos após autorização; avaliar o protocolo já disponível no Desktop/Server/Mobile antes de criar endpoints novos. Meta: identificar um único destino (“controlar TV”/“controlar computador”) com estado sincronizado, sem duplicar conexões ou expor tokens.
 - `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram em Java 17; 28 testes, zero falhas. APK debug/RC: 12.835.464 bytes; SHA-256 `D6EB4AC18F573AFF59AE943A0D00BBF7FEB8EE308F7C40A1FAF0739A8319DF67`.
+- Commit `4fe7e29`, tag `v0.14.0-rc.1` e APK publicado em https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.14.0-rc.1. A TV foi deixada na versão 0.12.0-rc.1.
 - A TV do usuário permanece instalada em 0.12.0-rc.1 até ele conferir; não instalar versões seguintes sem pedido explícito.
 
 ## 2026-11-29 — Cobre TV 0.11.0-rc.1: player adapta-se às letras

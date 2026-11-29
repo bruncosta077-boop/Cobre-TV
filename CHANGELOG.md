@@ -6,6 +6,7 @@
 - Biblioteca: filtro rápido por gênero aplicado junto à busca e à ordenação já existente.
 - Refinamento de TV: ícones da navegação e ações de busca/atualização menores, com botões um pouco mais compactos para reduzir ruído sem prejudicar o foco do controle.
 - Validação local concluída: 28 testes unitários, lint e montagem do APK passaram. A TV permanece na 0.12.0-rc.1, conforme pedido, para conferência pelo usuário.
+- APK debug/RC (12.835.464 bytes, SHA-256 `D6EB4AC18F573AFF59AE943A0D00BBF7FEB8EE308F7C40A1FAF0739A8319DF67`) publicado em [GitHub Releases](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.14.0-rc.1).
 
 ## 0.11.0-rc.1 — player, diagnóstico de áudio e cache de capas
 

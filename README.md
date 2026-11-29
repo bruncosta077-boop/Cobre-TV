@@ -30,6 +30,7 @@ Aplicativo em **protótipo — versão 0.14.0-rc.1** para Android TV e Google TV
 
 ## Estado desta versão
 
+- A versão 0.14.0-rc.1 adiciona Cobre Replay local e filtro de gênero; testes, lint e APK passaram. [Baixar APK 0.14.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.14.0-rc.1/Cobre-TV-0.14.0-rc.1.apk). A Mi TV do usuário continua na 0.12.0-rc.1 para ele conferir.
 - A versão 0.10.0-rc.1 da fila foi instalada na Mi TV e a ação de mover faixa foi conferida pelo D-pad. A versão 0.11.0-rc.1 adiciona controle de letras ao player.
 - A saída usa o caminho padrão do Media3/Android. O VU foi retirado desta versão porque sua análise PCM interferia no áudio; equalizador paramétrico e ReplayGain também seguem pendentes de integração DSP real.
 - O layout novo inclui cache de capas em memória e decodificação reduzida, player fixo, telas de artistas/álbuns e player em tela cheia com capa ou vinil, letras quando disponíveis e dados de qualidade recebidos do Desktop.
