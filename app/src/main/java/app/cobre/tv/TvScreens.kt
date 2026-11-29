@@ -2,6 +2,7 @@ package app.cobre.tv
 
 import android.graphics.Bitmap
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -235,6 +236,8 @@ internal fun TvAlbumsScreen(
     headerTitle: String = "Álbuns",
     emptyMessage: String = "Nenhum álbum nesta lista.",
     showActions: Boolean = true,
+    dailyAlbum: DesktopAlbum? = null,
+    onPlayDailyAlbum: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var searchOpen by remember { mutableStateOf(false) }
@@ -297,6 +300,21 @@ internal fun TvAlbumsScreen(
                 TvButton("Aleatório", onShuffleAll, icon = TvIcon.Shuffle, enabled = visibleAlbums.isNotEmpty() && !busy)
                 Spacer(Modifier.width(10.dp))
                 TvIconButton(TvIcon.Refresh, "Atualizar biblioteca", onRefresh, enabled = canRefresh && !busy)
+            }
+        }
+        if (showActions && headerTitle == "Álbuns" && dailyAlbum != null && query.isBlank() && !searchOpen) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 9.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TvCover(dailyAlbum.coverTrackId, dailyAlbum.title, origin, token, repository, RoundedCornerShape(10.dp), Modifier.size(58.dp))
+                Column(Modifier.weight(1f)) {
+                    TvLabel("ÁLBUM DO DIA", color = Copper2)
+                    Text(dailyAlbum.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(dailyAlbum.artist.takeIf(String::isNotBlank), albumYear(dailyAlbum)?.toString()).joinToString(" · "), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TvButton("Disco inteiro · sem pular", onPlayDailyAlbum, icon = TvIcon.Play, primary = true, enabled = !busy)
             }
         }
         if (statusMessage != null) {
@@ -934,5 +952,40 @@ internal fun TvVinylRecord(cover: Bitmap?, playing: Boolean, modifier: Modifier 
             drawCircle(Copper2, radius = max * .09f, center = center)
         }
         if (image != null) Image(image, "Rótulo do vinil", Modifier.fillMaxSize(.38f).clip(CircleShape), contentScale = ContentScale.Crop)
+    }
+}
+
+@Composable
+internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?) {
+    val transition = rememberInfiniteTransition(label = "ambient-artwork")
+    val horizontal by transition.animateFloat(
+        initialValue = -46f, targetValue = 46f,
+        animationSpec = infiniteRepeatable(tween(32_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "ambient-x",
+    )
+    val vertical by transition.animateFloat(
+        initialValue = 24f, targetValue = -24f,
+        animationSpec = infiniteRepeatable(tween(27_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "ambient-y",
+    )
+    val image = remember(cover) { cover?.asImageBitmap() }
+    Box(Modifier.fillMaxSize().background(Bg), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Copper.copy(alpha = .15f), Bg))))
+        if (image != null) {
+            Image(
+                image, "Capa em modo ambiente",
+                Modifier.size(480.dp).graphicsLayer { translationX = horizontal; translationY = vertical; scaleX = 1.04f; scaleY = 1.04f }
+                    .clip(RoundedCornerShape(28.dp)),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Image(painterResource(R.mipmap.ic_launcher), "Cobre", Modifier.size(180.dp).graphicsLayer { translationX = horizontal; translationY = vertical })
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 42.dp, bottom = 32.dp)) {
+            TvLabel("COBRE · MODO AMBIENTE", color = Copper2)
+            Text(title.ifBlank { "Cobre" }, color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (artist.isNotBlank()) Text(artist, color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("Pressione qualquer botão para voltar", color = Muted.copy(alpha = .72f), fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 42.dp, bottom = 38.dp))
     }
 }

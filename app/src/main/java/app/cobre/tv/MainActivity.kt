@@ -1,6 +1,7 @@
 package app.cobre.tv
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -238,6 +239,10 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     var showNowPlaying by remember { mutableStateOf(false) }
     var showAudioChecker by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
+    var ambientEnabled by remember { mutableStateOf(context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE).getBoolean("ambient-enabled", true)) }
+    var ambientDelayMinutes by remember { mutableIntStateOf(context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE).getInt("ambient-delay-minutes", 5)) }
+    var showAmbient by remember { mutableStateOf(false) }
+    var lastInteractionAtMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var lyricsLoading by remember { mutableStateOf(false) }
     var lyrics by remember { mutableStateOf<TvLyrics?>(null) }
     var playerPositionMs by remember { mutableLongStateOf(0L) }
@@ -259,8 +264,9 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
         if (!artist.isNullOrBlank()) artistInfo = ArtistInfoRepository.lookup(artist)
         artistInfoLoading = false
     }
-    BackHandler(enabled = showQueue || showNowPlaying || viewingArtist != null || viewingAlbum != null) {
+    BackHandler(enabled = showAmbient || showQueue || showNowPlaying || viewingArtist != null || viewingAlbum != null) {
         when {
+            showAmbient -> showAmbient = false
             showQueue -> showQueue = false
             showNowPlaying -> showNowPlaying = false
             viewingArtist != null -> viewingArtist = null
@@ -447,6 +453,15 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
             delay(500L)
         }
     }
+    LaunchedEffect(ambientEnabled, ambientDelayMinutes, playing, busy) {
+        while (isActive) {
+            delay(1_000L)
+            if (ambientEnabled && playing && !busy && !showConnectionsDialog && !showAudioChecker && !showQueue && pairingChallenge == null &&
+                SystemClock.elapsedRealtime() - lastInteractionAtMs >= ambientDelayMinutes * 60_000L) {
+                showAmbient = true
+            }
+        }
+    }
     val playerCover by produceState<android.graphics.Bitmap?>(null, currentTrack?.id, desktopAddress, activeGrantToken) {
         val track = currentTrack
         value = if (track == null || activeGrantToken.isBlank()) null else desktopRepository.loadCover(desktopAddress, track.id, activeGrantToken)
@@ -468,6 +483,13 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     val remainingTracks = if (hasQueue && !shuffleEnabled) (player.mediaItemCount - trackIndex - 1).coerceAtLeast(0) else null
     val artistEntries = remember(albums) { buildArtistEntries(albums) }
     val favoriteAlbums = remember(albums, favoriteAlbumIds) { albums.filter { it.id in favoriteAlbumIds } }
+    val todayEpochDay by produceState(initialValue = currentLocalEpochDay()) {
+        while (isActive) {
+            delay(60_000L)
+            value = currentLocalEpochDay()
+        }
+    }
+    val dailyAlbum = remember(albums, todayEpochDay) { albumOfTheDay(albums, todayEpochDay) }
     val openAlbum = viewingAlbum
     val openArtist = viewingArtist
     val statusMessage = when {
@@ -522,12 +544,18 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
 
     Box(
         Modifier.fillMaxSize().background(Bg).onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown || player.mediaItemCount == 0) false
-            else when (event.key) {
+            if (event.type != KeyEventType.KeyDown) false
+            else {
+                lastInteractionAtMs = SystemClock.elapsedRealtime()
+                if (showAmbient) {
+                    showAmbient = false
+                    true
+                } else if (player.mediaItemCount == 0) false else when (event.key) {
                 Key.MediaPlayPause -> { togglePlayPause(); true }
                 Key.MediaNext -> { player.seekToNextMediaItem(); true }
                 Key.MediaPrevious -> { player.seekToPreviousMediaItem(); true }
                 else -> false
+            }
             }
         },
     ) {
@@ -666,6 +694,8 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                                 onOpen = { lastOpenedAlbumId = it.id; viewingAlbum = it },
                                 onShuffleAll = { playShuffled() },
                                 onRefresh = { refreshLibrary() },
+                                dailyAlbum = dailyAlbum,
+                                onPlayDailyAlbum = { dailyAlbum?.let { setShuffle(false); playAlbum(it) } },
                             )
                         }
                     }
@@ -689,6 +719,9 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                     )
                 }
             }
+        }
+        if (showAmbient) {
+            TvAmbientScreen(title = currentTitle, artist = currentArtist, cover = playerCover)
         }
     }
 
@@ -756,6 +789,22 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                                             Player.REPEAT_MODE_ONE -> "faixa"
                                             else -> "desligada"
                                         })
+                                    }
+                                }
+                            }
+                            ConnectionSection("", "Modo ambiente") {
+                                Text("Durante a reprodução, a capa se move lentamente para reduzir a imagem estática. Pressione qualquer botão para voltar.", color = Muted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Button(onClick = {
+                                        ambientEnabled = !ambientEnabled
+                                        context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE).edit().putBoolean("ambient-enabled", ambientEnabled).apply()
+                                    }) { Text(if (ambientEnabled) "Modo ambiente · ligado" else "Modo ambiente · desligado") }
+                                    Text("Ativar após:", color = Muted)
+                                    listOf(2, 5, 10).forEach { minutes ->
+                                        Button(onClick = {
+                                            ambientDelayMinutes = minutes
+                                            context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE).edit().putInt("ambient-delay-minutes", minutes).apply()
+                                        }) { Text(if (ambientDelayMinutes == minutes) "${minutes} min · atual" else "$minutes min") }
                                     }
                                 }
                             }
@@ -883,8 +932,8 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                                 Text("Cobre TV acompanha o Desktop na TV. As atualizações do APK precisam da confirmação de instalação do Android.", color = Muted)
                             }
                             ConnectionSection("", "Novidades desta versão") {
-                                Text("A biblioteca agora busca álbuns, artistas, faixas e gêneros; ordena por artista, ano ou título e agrupa por décadas. Favoritos continuam salvos no aparelho.", color = TextPrimary)
-                                Text("O checador de áudio informa dados reais do player e do fluxo; a tela informa quando o Android não oferece detalhes da rota HDMI. Cache de capas persiste entre sessões.", color = Muted)
+                                Text("Modo ambiente configurável com capa em movimento suave e Álbum do dia com opção para ouvir o disco inteiro em ordem.", color = TextPrimary)
+                                Text("A biblioteca também oferece busca, ordenação, décadas e Favoritos. O modo ambiente pode ser desligado ou atrasado nas Configurações de reprodução.", color = Muted)
                                 TvAction("Ver versões e baixar", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } })
                             }
                         }

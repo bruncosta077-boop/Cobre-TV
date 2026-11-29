@@ -42,6 +42,13 @@ class TvLibraryLogicTest {
         assertNull(albumYear(album("b", "Band", 0, 1)))
     }
 
+    @Test fun albumOfTheDayIsStableForDayAndUsesOnlyLibraryAlbums() {
+        val albums = listOf(album("a", "Band A", 1970, 1), album("b", "Band B", 1980, 2), album("c", "Band C", 1990, 3))
+        assertEquals(albumOfTheDay(albums, 20_000), albumOfTheDay(albums, 20_000))
+        assertTrue(albumOfTheDay(albums, 20_000) in albums)
+        assertNull(albumOfTheDay(emptyList(), 20_000))
+    }
+
     @Test fun shuffleSampleRespectsLimitAndKeepsOnlyLibraryTracks() {
         val tracks = (1..50).map { track(it) }
         val sample = pickShuffleSample(tracks, 10, Random(42))

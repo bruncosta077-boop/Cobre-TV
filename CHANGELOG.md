@@ -162,3 +162,9 @@ Esta versão ainda usa `FakeMusicSource`, não adiciona mídia ao ExoPlayer e n�
 - A visualização por décadas agrupa capas em fileiras horizontais e coloca itens sem ano no fim.
 - A filtragem e a ordenação rodam fora da thread da interface, para manter a navegação responsiva mesmo com bibliotecas grandes.
 - `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram localmente. [APK 0.12.0-rc.1 no GitHub](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.12.0-rc.1).
+## 0.13.0-rc.1 — modo ambiente e álbum do dia
+
+- Modo ambiente opcional durante a reprodução, ativado após 2, 5 ou 10 minutos sem usar o controle; a capa se move lentamente e qualquer botão retorna ao app.
+- A biblioteca sugere um álbum do dia estável até a meia-noite local, com ação “Disco inteiro · sem pular”; a escolha permanece dentro da biblioteca local do Desktop.
+- Preferência do modo ambiente e tempo de espera são guardados no aparelho.
+- Testes unitários, lint e APK passaram localmente. O APK será publicado no GitHub neste pacote.

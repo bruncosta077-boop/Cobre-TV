@@ -20,6 +20,16 @@ internal fun buildArtistEntries(albums: List<DesktopAlbum>): List<TvArtistEntry>
 
 internal fun albumYear(album: DesktopAlbum): Int? = album.tracks.firstOrNull()?.year?.takeIf { it > 0 }
 
+/** Returns one stable suggestion for this local day and catalog; an empty catalog has no suggestion. */
+internal fun albumOfTheDay(albums: List<DesktopAlbum>, epochDay: Long): DesktopAlbum? {
+    if (albums.isEmpty()) return null
+    val catalogSeed = albums.map { it.id }.sorted().hashCode().toLong()
+    return albums[Random(epochDay xor catalogSeed).nextInt(albums.size)]
+}
+
+internal fun currentLocalEpochDay(nowMs: Long = System.currentTimeMillis()): Long =
+    (nowMs + java.util.TimeZone.getDefault().getOffset(nowMs)) / 86_400_000L
+
 /** Escolhe até [limit] faixas em ordem aleatória. O limite evita enviar filas gigantes ao serviço de mídia. */
 internal fun pickShuffleSample(tracks: List<DesktopTrack>, limit: Int = 300, random: Random = Random.Default): List<DesktopTrack> =
     tracks.shuffled(random).take(limit.coerceAtLeast(0))

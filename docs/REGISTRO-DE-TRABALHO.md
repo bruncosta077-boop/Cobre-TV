@@ -160,3 +160,9 @@
 - A opção “Décadas” agrupa os álbuns por ano em fileiras de capas horizontais; itens sem ano aparecem no final.
 - O índice de busca é montado quando a biblioteca muda; a filtragem/ordenação rodam em `Dispatchers.Default`, sem percorrer metadados na thread da interface a cada tecla.
 - Testes unitários, lint e APK passaram localmente; sem instalação física na TV conforme pedido. Publicado em [0.12.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.12.0-rc.1), APK de 12.672.432 bytes, SHA-256 `5E9B691F72587E49C18D3CC08F85877705B3932218A3B35FCF628892DD24C711`.
+## 2026-11-29 — Cobre TV 0.13.0-rc.1: modo ambiente e sugestão diária
+
+- Criei modo ambiente configurável durante a reprodução; timeout de 2/5/10 min, capa com movimento lento e retorno ao app com qualquer tecla. Preferências persistem localmente.
+- A faixa “Álbum do dia” escolhe deterministicamente um álbum da biblioteca no início de cada dia local e oferece ouvir o disco inteiro em ordem.
+- Incluí teste para escolha estável e segura quando a biblioteca está vazia.
+- Testes unitários, lint e build APK passaram; sem instalação na TV nesta etapa. A versão 0.12.0-rc.1 continua instalada para o usuário avaliar.
