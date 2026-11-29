@@ -52,8 +52,32 @@ data class DesktopAlbum(val id: String, val title: String, val artist: String, v
 
 /** Loads metadata and stream URLs directly from a paired Desktop. The Cobre Server never carries audio. */
 class DesktopLibraryRepository(context: Context) {
-    private val coverCacheDir = java.io.File(context.applicationContext.cacheDir, "cobre-tv-covers").apply { mkdirs() }
-    suspend fun load(origin: String, grantToken: String): List<DesktopAlbum> = withContext(Dispatchers.IO) {
+    private val appContext = context.applicationContext
+    private val coverCacheDir = java.io.File(appContext.cacheDir, "cobre-tv-covers").apply { mkdirs() }
+    private val catalogCacheDir = java.io.File(appContext.noBackupFilesDir, "cobre-tv-catalog").apply { mkdirs() }
+
+    /** Catálogo local por conta e computador; não guarda tokens, caminhos de arquivos nem URLs de mídia. */
+    suspend fun loadCachedCatalog(origin: String, cacheOwner: String): List<DesktopAlbum>? = withContext(Dispatchers.IO) {
+        val file = runCatching { catalogFile(normalizeOrigin(origin), cacheOwner) }.getOrNull() ?: return@withContext null
+        if (!file.isFile) return@withContext null
+        runCatching {
+            if (file.length() !in 1L..MAX_CATALOG_CACHE_BYTES || System.currentTimeMillis() - file.lastModified() > CATALOG_CACHE_TTL_MS) {
+                file.delete()
+                return@runCatching null
+            }
+            val bytes = file.readBytes()
+            if (JSONObject(bytes.toString(Charsets.UTF_8)).optInt("schema", -1) != CATALOG_CACHE_SCHEMA) {
+                file.delete()
+                return@runCatching null
+            }
+            parseCatalog(bytes)
+        }.getOrElse {
+            file.delete()
+            null
+        }
+    }
+
+    suspend fun load(origin: String, grantToken: String, cacheOwner: String = ""): List<DesktopAlbum> = withContext(Dispatchers.IO) {
         require(grantToken.isNotBlank()) { "Autorize esta TV no Cobre Desktop antes de carregar a biblioteca." }
         val base = normalizeOrigin(origin)
         val endpoint = Uri.parse(base).buildUpon().appendPath("v1").appendPath("library").build()
@@ -95,42 +119,93 @@ class DesktopLibraryRepository(context: Context) {
                 }
                 output.toByteArray()
             }
-            val list = JSONObject(bytes.toString(Charsets.UTF_8)).optJSONArray("tracks")
-                ?: throw IllegalStateException("O Desktop retornou um catálogo inválido.")
-            buildList {
-                for (index in 0 until list.length()) {
-                    val row = list.optJSONObject(index) ?: continue
-                    val id = row.optInt("id", -1)
-                    if (id < 0) continue
-                    add(DesktopTrack(
-                        id = id,
-                        title = row.optString("title").ifBlank { "Faixa sem título" },
-                        artist = row.optString("artist").ifBlank { "Artista desconhecido" },
-                        album = row.optString("album").ifBlank { "Sem álbum" },
-                        year = row.optInt("year").coerceAtLeast(0),
-                        durationSeconds = row.optLong("durationSeconds").coerceAtLeast(0),
-                        trackNumber = row.optInt("trackNumber").coerceAtLeast(0),
-                        genre = row.optString("genre").takeUnless { it == "null" }.orEmpty(),
-                        format = row.optString("format").takeUnless { it == "null" }.orEmpty(),
-                        codec = row.optString("codec").takeUnless { it == "null" }.orEmpty(),
-                        bitrateKbps = row.optInt("bitrateKbps").coerceAtLeast(0),
-                        sampleRateHz = row.optInt("sampleRateHz").coerceAtLeast(0),
-                        bitDepth = row.optInt("bitDepth").coerceAtLeast(0),
-                        lossless = row.optBoolean("lossless"),
-                        hiRes = row.optBoolean("hiRes"),
-                        qualitySpec = row.optString("qualitySpec").takeUnless { it == "null" }.orEmpty(),
-                    ))
-                }
-            }
+            parseCatalog(bytes)
         } finally { connection.disconnect() }
-
-        tracks.groupBy { "${it.artist.trim().lowercase()}\u0000${it.album.trim().lowercase()}" }
-            .map { (key, items) ->
-                val ordered = items.sortedWith(compareBy<DesktopTrack> { it.trackNumber.takeIf { n -> n > 0 } ?: Int.MAX_VALUE }.thenBy { it.title.lowercase() })
-                DesktopAlbum(key, ordered.first().album, ordered.first().artist, ordered)
-            }
-            .sortedWith(compareBy<DesktopAlbum> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
+        saveCatalog(base, cacheOwner, tracks)
+        tracks
     }
+
+    /** Valida e agrupa no dispatcher de I/O, sem guardar os campos extras do JSON recebido. */
+    private fun parseCatalog(bytes: ByteArray): List<DesktopAlbum> {
+        val list = JSONObject(bytes.toString(Charsets.UTF_8)).optJSONArray("tracks")
+            ?: throw IllegalStateException("O Desktop retornou um catálogo inválido.")
+        if (list.length() > MAX_CATALOG_TRACKS) throw IllegalStateException("O catálogo excede o limite seguro de faixas.")
+        val grouped = LinkedHashMap<String, MutableList<DesktopTrack>>()
+        for (index in 0 until list.length()) {
+            val row = list.optJSONObject(index) ?: continue
+            val id = row.optInt("id", -1)
+            if (id < 0) continue
+            val track = DesktopTrack(
+                id = id,
+                title = row.optString("title").ifBlank { "Faixa sem título" },
+                artist = row.optString("artist").ifBlank { "Artista desconhecido" },
+                album = row.optString("album").ifBlank { "Sem álbum" },
+                year = row.optInt("year").coerceAtLeast(0),
+                durationSeconds = row.optLong("durationSeconds").coerceAtLeast(0),
+                trackNumber = row.optInt("trackNumber").coerceAtLeast(0),
+                genre = row.optString("genre").takeUnless { it == "null" }.orEmpty(),
+                format = row.optString("format").takeUnless { it == "null" }.orEmpty(),
+                codec = row.optString("codec").takeUnless { it == "null" }.orEmpty(),
+                bitrateKbps = row.optInt("bitrateKbps").coerceAtLeast(0),
+                sampleRateHz = row.optInt("sampleRateHz").coerceAtLeast(0),
+                bitDepth = row.optInt("bitDepth").coerceAtLeast(0),
+                lossless = row.optBoolean("lossless"),
+                hiRes = row.optBoolean("hiRes"),
+                qualitySpec = row.optString("qualitySpec").takeUnless { it == "null" }.orEmpty(),
+            )
+            val key = "${track.artist.trim().lowercase()}\u0000${track.album.trim().lowercase()}"
+            grouped.getOrPut(key) { ArrayList() }.add(track)
+        }
+        return grouped.map { (key, items) ->
+            val ordered = items.sortedWith(compareBy<DesktopTrack> { it.trackNumber.takeIf { number -> number > 0 } ?: Int.MAX_VALUE }.thenBy { it.title.lowercase() })
+            DesktopAlbum(key, ordered.first().album, ordered.first().artist, ordered)
+        }.sortedWith(compareBy<DesktopAlbum> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
+    }
+
+    private fun saveCatalog(origin: String, cacheOwner: String, albums: List<DesktopAlbum>) {
+        runCatching {
+            val tracks = org.json.JSONArray()
+            albums.forEach { album -> album.tracks.forEach { track ->
+                tracks.put(JSONObject()
+                    .put("id", track.id).put("title", track.title).put("artist", track.artist).put("album", track.album)
+                    .put("year", track.year).put("durationSeconds", track.durationSeconds).put("trackNumber", track.trackNumber)
+                    .put("genre", track.genre).put("format", track.format).put("codec", track.codec)
+                    .put("bitrateKbps", track.bitrateKbps).put("sampleRateHz", track.sampleRateHz).put("bitDepth", track.bitDepth)
+                    .put("lossless", track.lossless).put("hiRes", track.hiRes).put("qualitySpec", track.qualitySpec))
+            } }
+            val bytes = JSONObject().put("schema", CATALOG_CACHE_SCHEMA).put("tracks", tracks).toString().toByteArray(Charsets.UTF_8)
+            if (bytes.size > MAX_CATALOG_CACHE_BYTES) return
+            val destination = catalogFile(origin, cacheOwner)
+            val temp = java.io.File(catalogCacheDir, "${destination.name}.tmp")
+            temp.writeBytes(bytes)
+            if (!temp.renameTo(destination)) {
+                destination.delete()
+                if (!temp.renameTo(destination)) temp.delete()
+            }
+            trimCatalogCache()
+        }
+    }
+
+    private fun catalogFile(origin: String, cacheOwner: String): java.io.File {
+        val key = "${origin.trim().trimEnd('/')}\u0000${cacheOwner.trim().lowercase()}"
+        return java.io.File(catalogCacheDir, "${sha256(key)}.json")
+    }
+
+    private fun trimCatalogCache() {
+        val files = catalogCacheDir.listFiles()?.filter { it.isFile && it.extension == "json" }.orEmpty()
+        val now = System.currentTimeMillis()
+        files.filter { now - it.lastModified() > CATALOG_CACHE_TTL_MS || it.length() > MAX_CATALOG_CACHE_BYTES }.forEach { it.delete() }
+        var total = catalogCacheDir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        if (total <= CATALOG_CACHE_TOTAL_BYTES) return
+        for (oldest in catalogCacheDir.listFiles()?.filter { it.isFile && it.extension == "json" }?.sortedBy { it.lastModified() }.orEmpty()) {
+            total -= oldest.length()
+            oldest.delete()
+            if (total <= CATALOG_CACHE_TOTAL_BYTES) break
+        }
+    }
+
+    private fun sha256(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
     fun streamUri(origin: String, trackId: Int): Uri = Uri.parse(normalizeOrigin(origin)).buildUpon()
         .appendPath("v1").appendPath("tracks").appendPath(trackId.toString()).appendPath("stream").build()
@@ -186,7 +261,7 @@ class DesktopLibraryRepository(context: Context) {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
-        while (longest / (sample * 2) >= MAX_COVER_PIXELS) sample *= 2
+        while (longest / sample > MAX_COVER_PIXELS) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
@@ -196,8 +271,7 @@ class DesktopLibraryRepository(context: Context) {
     }
 
     private fun coverFile(key: String): java.io.File {
-        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
-            .joinToString("") { "%02x".format(it) }
+        val digest = sha256(key)
         return java.io.File(coverCacheDir, "$digest.jpg")
     }
 
@@ -211,9 +285,12 @@ class DesktopLibraryRepository(context: Context) {
     }
 
     private fun trimDiskCoverCache() {
-        val files = coverCacheDir.listFiles()?.filter { it.isFile && it.extension == "jpg" }.orEmpty()
+        val files = coverCacheDir.listFiles()?.filter { it.isFile }.orEmpty()
         val now = System.currentTimeMillis()
-        files.filter { now - it.lastModified() > COVER_CACHE_TTL_MS }.forEach { it.delete() }
+        files.filter {
+            (it.extension == "jpg" && now - it.lastModified() > COVER_CACHE_TTL_MS) ||
+                (it.extension == "tmp" && now - it.lastModified() > TEMP_CACHE_TTL_MS)
+        }.forEach { it.delete() }
         var total = coverCacheDir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
         if (total <= COVER_CACHE_MAX_BYTES) return
         for (oldest in coverCacheDir.listFiles()?.filter { it.isFile && it.extension == "jpg" }?.sortedBy { it.lastModified() }.orEmpty()) {
@@ -224,12 +301,18 @@ class DesktopLibraryRepository(context: Context) {
     }
 
     companion object {
-        private const val MAX_CATALOG_BYTES = 8 * 1024 * 1024
-        private const val MAX_COVER_BYTES = 1024 * 1024
+        private const val MAX_CATALOG_BYTES = 16 * 1024 * 1024
+        private const val MAX_CATALOG_TRACKS = 50_000
+        private const val MAX_CATALOG_CACHE_BYTES = 32 * 1024 * 1024L
+        private const val CATALOG_CACHE_TOTAL_BYTES = 96L * 1024 * 1024
+        private const val CATALOG_CACHE_TTL_MS = 60L * 24 * 60 * 60 * 1000
+        private const val CATALOG_CACHE_SCHEMA = 1
+        private const val TEMP_CACHE_TTL_MS = 24L * 60 * 60 * 1000
+        private const val MAX_COVER_BYTES = 4 * 1024 * 1024
         private const val MAX_COVER_PIXELS = 700
-        private const val COVER_CACHE_BYTES = 24 * 1024 * 1024
-        private const val COVER_CACHE_MAX_BYTES = 96L * 1024 * 1024
-        private const val COVER_CACHE_TTL_MS = 30L * 24 * 60 * 60 * 1000
+        private const val COVER_CACHE_BYTES = 48 * 1024 * 1024
+        private const val COVER_CACHE_MAX_BYTES = 512L * 1024 * 1024
+        private const val COVER_CACHE_TTL_MS = 60L * 24 * 60 * 60 * 1000
 
         /** Cache em memória compartilhado: evita baixar/decodificar a mesma capa a cada rolagem da grade. */
         private val coverCache = object : android.util.LruCache<String, Bitmap>(COVER_CACHE_BYTES) {

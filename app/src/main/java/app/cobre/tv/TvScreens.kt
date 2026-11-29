@@ -120,8 +120,7 @@ internal fun TvSidebar(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(Modifier.padding(start = 6.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.mipmap.ic_launcher), "Cobre", Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)))
-            Text("Cobre", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
+            CobreBrandIcon(38.dp)
         }
         TvLabel("BIBLIOTECA", Modifier.padding(start = 10.dp, bottom = 4.dp), Muted)
         SidebarItem(TvIcon.Albums, "Álbuns", section == TvSection.Albums) { onSection(TvSection.Albums) }
@@ -862,6 +861,8 @@ internal fun TvNowPlayingScreen(
     Box(modifier.fillMaxSize().background(playerBackground)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 22.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                CobreBrandIcon(24.dp, monochrome = true)
+                Spacer(Modifier.width(8.dp))
                 TvIconButton(TvIcon.Back, "Voltar à biblioteca", onBack, size = 40.dp, iconSize = 20.dp)
                 TvLabel("TOCANDO AGORA", Modifier.padding(start = 12.dp).weight(1f))
                 TvIconButton(TvIcon.NowPlaying, "Abrir fila de reprodução", onQueue, size = 40.dp, iconSize = 20.dp)
@@ -891,7 +892,7 @@ internal fun TvNowPlayingScreen(
                         TvPlayerVisual.Vinyl -> TvVinylRecord(cover, playing, coverSize)
                         TvPlayerVisual.Cover -> Box(coverSize.clip(coverShape).background(Panel).border(1.dp, Hairline, coverShape), contentAlignment = Alignment.Center) {
                         if (image != null) Image(image, "Capa de $album", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        else Text("Cobre", color = Copper2, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        else CobreBrandIcon(60.dp, monochrome = true)
                         }
                     }
                 }
@@ -950,6 +951,8 @@ internal fun TvQueueScreen(
     RequestFocusOnShow(firstActionFocus)
     Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 52.dp, vertical = 30.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CobreBrandIcon(24.dp, monochrome = true)
+            Spacer(Modifier.width(8.dp))
             TvIconButton(TvIcon.Back, "Voltar ao player", onBack, size = 44.dp)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text("Fila de reprodução", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -1083,6 +1086,7 @@ internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?, acce
         Brush.radialGradient(listOf(Copper.copy(alpha = .06f), Bg), radius = 900f)
     }
     Box(Modifier.fillMaxSize().background(ambientBackground), contentAlignment = Alignment.Center) {
+        CobreBrandIcon(30.dp, monochrome = true, modifier = Modifier.align(Alignment.TopStart).padding(start = 26.dp, top = 22.dp))
         if (image != null) {
             Image(
                 image, "Capa em modo ambiente",
@@ -1091,7 +1095,7 @@ internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?, acce
                 contentScale = ContentScale.Crop,
             )
         } else {
-            Image(painterResource(R.mipmap.ic_launcher), "Cobre", Modifier.size(100.dp).graphicsLayer { translationX = horizontal; translationY = vertical })
+            CobreBrandIcon(100.dp, monochrome = true, modifier = Modifier.graphicsLayer { translationX = horizontal; translationY = vertical })
         }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 20.dp)) {
             Text(title.ifBlank { "Cobre" }, color = TextPrimary.copy(alpha = .86f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

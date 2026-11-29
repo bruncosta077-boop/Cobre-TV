@@ -1,14 +1,15 @@
-## 0.17.0-rc.1 — Preferências enxutas, modo ambiente e identidade do projeto
+## 0.18.0-rc.1 — Identidade, tipografia e biblioteca em cache
 
-- Reduzi as telas de Preferências: tamanho adaptado à categoria, navegação lateral mais compacta, tipografia menor e ícones consistentes em cada seção. Reprodução, Letras e Aparência deixam de parecer páginas vazias.
-- Reduzi a busca da biblioteca para um campo curto que só aparece ao tocar na lupa; diminui também cabeçalhos, botões e espaçamento nas telas de álbum, artista, fila e player.
-- Refiz o modo ambiente com capa menor, movimento lento e identificação discreta da faixa. Adicionei fundo opcional em degradê usando a cor predominante da capa no player e no modo ambiente.
-- Adicionei backup JSON para exportar/restaurar preferências, endereços e favoritos. Senhas, tokens e sessões não são exportados; as preferências também ficam salvas localmente na TV.
-- A tela Sobre agora identifica o projeto e o colaborador e oferece links para o aviso proprietário do Cobre e as licenças de terceiros. Consulte também [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md).
-- O cache de capas permanece em memória (24 MB) e em disco (até 96 MB por 30 dias), com decodificação reduzida para 700 px. Busca e leitura de capas continuam fora da thread visual; as listas usam carregamento sob demanda e chaves estáveis.
-- Validação local: 28 testes unitários, lint e montagem do APK passaram em Java 17. Instalado na Mi TV via ADB; versão confirmada `0.17.0-rc.1`.
-- Cobre Connect: esta versão publica o estado “tocando agora” da TV para a conta. Controle remoto da TV por Mobile/Desktop e transferência da reprodução ainda não estão implementados.
-- APK debug/RC (12.765.621 bytes; SHA-256 `A1C6E44368E0DEB61F4E19C055A28EA138F63DC9C4548920F35E1F05FAC386A5`) publicado em [GitHub Releases](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.17.0-rc.1).
+- Em Aparência agora dá para escolher fonte do sistema, serifada ou monoespaçada; tamanho 100%, 110% ou 120%; e cor automática, alto contraste ou cobre. O padrão é 110% para melhorar a leitura à distância. As escolhas são salvas e fazem parte do backup JSON.
+- O ícone do Cobre aparece sozinho na navegação. No player, na fila e no modo ambiente, fica monocromático para combinar com as telas escuras; no restante do app mantém a cor cobre.
+- Aumentei o cache de capas de 24 para 48 MB em memória e de 96 para 512 MB em disco, com validade de 60 dias. Capas de até 4 MB podem ser recebidas e são reduzidas para até 700 px antes de aparecer na interface.
+- Agora o catálogo de álbuns e faixas também é guardado no armazenamento privado da TV (até 96 MB no total, por conta e computador, por 60 dias). A biblioteca salva aparece primeiro enquanto o Desktop atualiza; assim, uma oscilação da rede não deixa a tela vazia. Esse cache guarda metadados permitidos, sem caminhos, áudio, tokens ou sessões.
+- Mantive as preferências compactas, busca curta, degradê de álbum opcional, modo ambiente em movimento lento e backup de configurações. O backup continua sem credenciais.
+- A tela Sobre informa o projeto e o colaborador, explica o código proprietário e oferece o aviso de licença e as licenças de terceiros.
+- Cache de capas, catálogo, filtros e composição trabalham fora da thread visual; a grade segue com carregamento sob demanda e chaves estáveis. Isso reduz trabalho durante a navegação, mas não registrei medição formal de FPS com profiler.
+- Cobre Connect ainda mostra a presença e a faixa atual da TV na conta; controle remoto do Mobile/Desktop e transferência da sessão continuam pendentes.
+- Validação: 28 testes unitários, lint e montagem do APK passaram com JDK 17. Instalada na Mi TV por ADB e confirmada como `versionCode=22`, `versionName=0.18.0-rc.1`.
+- APK debug/RC: 12.467.150 bytes; SHA-256 `26B23DC306A9E04C7D3B49AADFBADF00B0420D78426CE3F49A90CDA164E4CE04`. [Release 0.18.0-rc.1 no GitHub](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.18.0-rc.1).
 
 ## 0.15.0-rc.1 — estado de reprodução compartilhado
 

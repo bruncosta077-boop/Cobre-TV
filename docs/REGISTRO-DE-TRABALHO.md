@@ -1,3 +1,16 @@
+## 2026-11-29 — Cobre TV 0.18.0-rc.1: visual, tipografia e cache ampliado
+
+- Aparência agora oferece fonte do sistema/serifada/monoespaçada, tamanho 100%, 110% ou 120% e cor automática/alto contraste/cobre. Padrão em 110%; preferências ficam salvas e no backup.
+- O símbolo do app aparece sozinho na navegação e em monocromático no player, fila e modo ambiente. Mantém a versão colorida nas telas normais.
+- Aumentei cache de capas para 48 MB em memória e 512 MB em disco, com validade de 60 dias e limite de 4 MB por imagem recebida; o decoder reduz para até 700 px.
+- Adicionei cache persistente privado do catálogo de faixas/álbuns, separado por conta e computador: até 96 MB entre catálogos e 60 dias. Ao iniciar, a TV mostra a cópia salva e atualiza do Desktop em seguida. O cache inclui somente metadados usados na biblioteca e não persiste caminhos, sessões, tokens ou áudio. O catálogo tem limite de resposta de 16 MB e 50 mil faixas para proteger a memória.
+- Backup JSON agora inclui fonte, tamanho e cor. Preferências e endereços permanecem locais; nenhum segredo é exportado.
+- Otimização preserva leitura/parse de rede e cache em I/O, grade sob demanda com chaves estáveis e movimentos da tela ambiente na camada gráfica. Não medi FPS com profiler, então não afirmo um número garantido.
+- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram em JDK 17: 28 testes, sem falhas. Instalei pela ADB na Mi TV; `dumpsys package` confirmou `versionCode=22`, `versionName=0.18.0-rc.1`.
+- APK debug/RC: 12.467.150 bytes; SHA-256 `26B23DC306A9E04C7D3B49AADFBADF00B0420D78426CE3F49A90CDA164E4CE04`.
+- Cobre Connect: a TV publica “tocando agora” na presença da conta. Comandos do Mobile/Desktop para controlar TV e transferência de reprodução ainda faltam.
+- Publicação: [Release 0.18.0-rc.1 no GitHub](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.18.0-rc.1); o registro será confirmado após subir o commit, a tag e o APK.
+
 ## 2026-11-29 — Cobre TV 0.17.0-rc.1: refinamento visual amplo
 
 - Reorganizei as Preferências com ícones em todas as categorias e nos cartões, hierarquia menor e dimensões que acompanham o conteúdo. Reduzi o excesso nos cabeçalhos, páginas de álbum/artista, fila e botões; mantive o contorno e a navegação D-pad.
@@ -8,7 +21,7 @@
 - `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram em JDK 17. Foram 28 testes, sem falhas. Instalado na Mi TV por ADB; `dumpsys package` confirmou `versionCode=21`, `versionName=0.17.0-rc.1`.
 - APK debug/RC: 12.765.621 bytes; SHA-256 `A1C6E44368E0DEB61F4E19C055A28EA138F63DC9C4548920F35E1F05FAC386A5`.
 - Estado do Cobre Connect: a TV publica “tocando agora” na presença do Cobre ID. Comando remoto pelo Mobile/Desktop e transferência da sessão ainda faltam.
-- Release: [v0.17.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.17.0-rc.1).
+- Essa compilação intermediária foi instalada localmente. Os ajustes visuais foram consolidados na `0.18.0-rc.1`, que será a próxima publicação.
 ## 2026-11-29 — Cobre TV 0.14.0-rc.1: Cobre Replay
 
 - Adicionei um histórico de audição local à TV. Uma sessão vira reprodução contada quando a faixa foi ouvida por pelo menos 30 segundos; registros guardam somente título/artista/álbum, horário e duração ouvida, com limite de 2.000 eventos.
@@ -37,13 +50,12 @@
 - Validação: 28 testes unitários, lint e montagem passaram. APK 12.438.460 bytes; SHA-256 `9dd2e71f48a106227da9e28babe1bf2f83a14de5daa9e32c2dc513ec6e4f07d5`. Publicado na release [v0.16.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.16.0-rc.1), instalado via ADB e conferido na Mi TV (versionCode 20). App aberto para conferência do usuário.
 ## Próximas melhorias anotadas
 
-- **Retorno da conferência 0.15.0-rc.1 (resolvido em 0.16.0-rc.1):** controles de ordenação, gênero e aleatório compactados; páginas Reprodução e Letras reexibidas após corrigir a condição de Aparência.
-- **Player da TV:** modos de visualização adicionais; ocultação de letras e ajuste automático de espaço já implementados nesta versão.
-- **Visuais de reprodução:** modo ambiente/protetor de tela com capa em movimento lento; vinil como alternativa; VU/espectro somente quando a captura for confiável e não interferir no áudio.
-- **Navegação da biblioteca:** Máquina do Tempo por década, busca/ordenação/favoritos, gêneros, playlists, mais ouvidos e sugestões.
-- **Contexto musical:** créditos de músicos/produtores e informações da banda/álbum carregadas sem bloquear a reprodução.
-- **Áudio:** o checador agora reúne formato do arquivo, saídas listadas pelo Android, estado do player e métricas do stream, com bip de teste. Rota HDMI efetivamente selecionada e formato negociado não são expostos pelo Android; equalizador paramétrico, ReplayGain e lado A/B exigem integração real. Preservar a saída padrão estável.
-- **Experiência conectada:** controle da TV pelo Mobile, Jam/fila colaborativa e Cobre Replay anual, priorizados depois da estabilidade básica da fila e da conexão.
+- **Já disponível:** busca, gênero, ordenação, década, Favoritos, Álbum do dia, Cobre Replay local, fila que permite mover/remover, letras LRCLIB e biografia da banda quando encontrada.
+- **Cache:** capas e catálogo agora têm cache local ampliado e protegido por conta/computador; download offline de áudio ainda não existe.
+- **Visualização:** player em modo capa/vinil, letras opcionais e modo ambiente de movimento lento estão disponíveis. Notificação persistente ao entrar no modo ambiente ainda não existe; VU/espectro só deve entrar se puder ser feito sem desestabilizar o áudio.
+- **Biblioteca/contexto:** filtros e visualizações existentes usam metadados locais; artistas ainda não têm créditos completos de produtor/músicos. Last.fm e sincronização de histórico entre aparelhos ainda faltam.
+- **Áudio:** checador informa formato/qualidade do arquivo, estado do player, saídas reportadas pelo Android e métricas do stream. Rota HDMI efetiva não é exposta pelo Android. Equalizador paramétrico, ReplayGain e pausa Lado A/Lado B ainda exigem implementação e validação no caminho real de áudio.
+- **Connect/Jam:** presença e “tocando agora” são compartilhados; controle remoto pelo Mobile/Desktop, transferência de sessão e fila colaborativa ainda não estão prontos.
 ## 2026-11-29 — Cobre TV 0.10.0-rc.1: fila de reprodução
 
 - Adicionei uma tela “Fila de reprodução” acessível no player. Exibe itens e permite ir direto a uma faixa, mover faixa acima/abaixo e remover, usando botões visíveis e navegáveis pelo D-pad.

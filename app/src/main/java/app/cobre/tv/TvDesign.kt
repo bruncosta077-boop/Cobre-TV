@@ -3,6 +3,7 @@ package app.cobre.tv
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +35,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
 import androidx.tv.material3.Text
 
 // ---------------------------------------------------------------------------------------------
@@ -99,6 +103,20 @@ internal enum class TvIcon {
 @Composable
 internal fun TvIconView(icon: TvIcon, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) { drawTvIcon(icon, tint) }
+}
+
+/** Marca sempre presente. O modo neutro conserva o cobre; no player e no ambiente fica monocromática. */
+@Composable
+internal fun CobreBrandIcon(size: Dp, monochrome: Boolean = false, modifier: Modifier = Modifier) {
+    val filter = remember(monochrome) {
+        if (monochrome) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null
+    }
+    Image(
+        painter = painterResource(R.mipmap.ic_launcher),
+        contentDescription = "Cobre",
+        modifier = modifier.size(size).clip(RoundedCornerShape(size * .24f)),
+        colorFilter = filter,
+    )
 }
 
 internal fun DrawScope.drawTvIcon(icon: TvIcon, tint: Color) {

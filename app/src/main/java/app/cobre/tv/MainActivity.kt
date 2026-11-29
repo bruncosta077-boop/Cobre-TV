@@ -34,6 +34,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -119,12 +121,23 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun CobreTvTheme(dark: Boolean, accent: Color, content: @Composable () -> Unit) {
+private fun CobreTvTheme(
+    dark: Boolean,
+    accent: Color,
+    fontScale: Float = 1.1f,
+    fontFamilyKey: String = "system",
+    textColorMode: String = "default",
+    content: @Composable () -> Unit,
+) {
     val background = if (dark) Color(0xFF0C0B0A) else Color(0xFFF4F1EC)
     val surface = if (dark) Color(0xFF171513) else Color(0xFFFFFFFF)
     val surfaceHigh = if (dark) Color(0xFF24211F) else Color(0xFFE9E3DB)
     val hairline = if (dark) Color(0xFF2A2623) else Color(0xFFDDD5CB)
-    val text = if (dark) Color(0xFFF3EEE8) else Color(0xFF211D19)
+    val text = when (textColorMode) {
+        "contrast" -> if (dark) Color.White else Color(0xFF17130F)
+        "copper" -> if (dark) Color(0xFFE6A06A) else Color(0xFF854315)
+        else -> if (dark) Color(0xFFF3EEE8) else Color(0xFF211D19)
+    }
     val muted = if (dark) Color(0xFFA39A92) else Color(0xFF746B62)
     val argb = accent.toArgb()
     val whiteMix = if (dark) 0f else .22f
@@ -136,6 +149,13 @@ private fun CobreTvTheme(dark: Boolean, accent: Color, content: @Composable () -
     SideEffect {
         Copper = accent; Copper2 = highlight; Bg = background; Panel = surface; PanelHi = surfaceHigh; Hairline = hairline; Muted = muted; TextPrimary = text
     }
+    val density = LocalDensity.current
+    val selectedFont = when (fontFamilyKey) {
+        "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
+        "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace
+        else -> androidx.compose.ui.text.font.FontFamily.SansSerif
+    }
+    CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * fontScale.coerceIn(1f, 1.2f))) {
     androidx.compose.material3.MaterialTheme(
         colorScheme = (if (dark) androidx.compose.material3.darkColorScheme(
             primary = accent,
@@ -182,8 +202,11 @@ private fun CobreTvTheme(dark: Boolean, accent: Color, content: @Composable () -
                 surfaceVariant = Color(0xFFE9E3DB), onSurfaceVariant = muted,
                 border = Color(0xFFD5CCC1), borderVariant = Color(0xFFE3DBD1),
             )),
-            content = content,
+            content = {
+                androidx.tv.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontFamily = selectedFont), content)
+            },
         )
+    }
     }
 }
 
@@ -193,19 +216,47 @@ private fun CobreTvTheme(dark: Boolean, accent: Color, content: @Composable () -
 fun CobreTvApp(player: Player) {
     val context = LocalContext.current
     val appearance = remember { context.getSharedPreferences("cobre-tv-appearance", android.content.Context.MODE_PRIVATE) }
+    val settings = remember { context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE) }
     var lightTheme by remember { mutableStateOf(appearance.getBoolean("light", false)) }
+    var fontScale by remember { mutableFloatStateOf(settings.getFloat("font-scale", 1.1f).coerceIn(1f, 1.2f)) }
+    var fontFamilyKey by remember { mutableStateOf(settings.getString("font-family", "system")?.takeIf { it in setOf("system", "serif", "mono") } ?: "system") }
+    var textColorMode by remember { mutableStateOf(settings.getString("text-color", "default")?.takeIf { it in setOf("default", "contrast", "copper") } ?: "default") }
     var albumAccent by remember { mutableStateOf(Color(DEFAULT_ACCENT)) }
-    CobreTvTheme(dark = !lightTheme, accent = albumAccent) {
-        CobreTvContent(player, isLight = lightTheme, albumAccent = albumAccent, onToggleTheme = {
+    CobreTvTheme(dark = !lightTheme, accent = albumAccent, fontScale = fontScale, fontFamilyKey = fontFamilyKey, textColorMode = textColorMode) {
+        CobreTvContent(
+            player,
+            isLight = lightTheme,
+            albumAccent = albumAccent,
+            fontScale = fontScale,
+            fontFamilyKey = fontFamilyKey,
+            textColorMode = textColorMode,
+            onFontScale = { value -> fontScale = value; settings.edit().putFloat("font-scale", value).apply() },
+            onFontFamily = { value -> fontFamilyKey = value; settings.edit().putString("font-family", value).apply() },
+            onTextColor = { value -> textColorMode = value; settings.edit().putString("text-color", value).apply() },
+            onToggleTheme = {
             lightTheme = !lightTheme
             appearance.edit().putBoolean("light", lightTheme).apply()
-        }, onAlbumAccent = { albumAccent = it })
+            },
+            onAlbumAccent = { albumAccent = it },
+        )
     }
 }
 
 @Composable
 @UnstableApi
-private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color, onToggleTheme: () -> Unit, onAlbumAccent: (Color) -> Unit) {
+private fun CobreTvContent(
+    player: Player,
+    isLight: Boolean,
+    albumAccent: Color,
+    fontScale: Float,
+    fontFamilyKey: String,
+    textColorMode: String,
+    onFontScale: (Float) -> Unit,
+    onFontFamily: (String) -> Unit,
+    onTextColor: (String) -> Unit,
+    onToggleTheme: () -> Unit,
+    onAlbumAccent: (Color) -> Unit,
+) {
     val context = LocalContext.current
     val idRepository = remember { TvIdRepository(context) }
     val desktopRepository = remember(context) { DesktopLibraryRepository(context) }
@@ -273,6 +324,9 @@ private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color,
                 .put("schema", 1)
                 .put("lightTheme", isLight)
                 .put("albumBackdrop", albumBackdropEnabled)
+                .put("fontScalePercent", (fontScale * 100f).toInt())
+                .put("fontFamily", fontFamilyKey)
+                .put("textColor", textColorMode)
                 .put("lyricsOnline", lookupLyrics)
                 .put("ambientEnabled", ambientEnabled)
                 .put("ambientDelayMinutes", ambientDelayMinutes)
@@ -302,6 +356,16 @@ private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color,
                 require(backup.optString("format") == "cobre-tv-settings" && backup.optInt("schema") == 1) { "Este arquivo não é um backup compatível do Cobre TV." }
                 val restoredLightTheme = backup.optBoolean("lightTheme", isLight)
                 if (restoredLightTheme != isLight) onToggleTheme()
+                val restoredFontScale = when (backup.optInt("fontScalePercent", (fontScale * 100f).toInt())) {
+                    100 -> 1f
+                    120 -> 1.2f
+                    else -> 1.1f
+                }
+                val restoredFontFamily = backup.optString("fontFamily", fontFamilyKey).takeIf { it in setOf("system", "serif", "mono") } ?: "system"
+                val restoredTextColor = backup.optString("textColor", textColorMode).takeIf { it in setOf("default", "contrast", "copper") } ?: "default"
+                onFontScale(restoredFontScale)
+                onFontFamily(restoredFontFamily)
+                onTextColor(restoredTextColor)
                 albumBackdropEnabled = backup.optBoolean("albumBackdrop", true)
                 lookupLyrics = backup.optBoolean("lyricsOnline", true)
                 ambientEnabled = backup.optBoolean("ambientEnabled", true)
@@ -415,6 +479,13 @@ private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color,
         if (idRepository.isConnected && serverAddress.isNotBlank()) {
             busy = true
             try {
+                if (idRepository.desktopGrantId != null && desktopAddress.isNotBlank() && accountEmail.isNotBlank()) {
+                    desktopRepository.loadCachedCatalog(desktopAddress, accountEmail)?.let { cached ->
+                        albums = cached
+                        connectionMessage = "Biblioteca salva aberta · atualizando com o computador…"
+                        connectionError = false
+                    }
+                }
                 runCatching { idRepository.restoreSession() }
                     .onSuccess { session ->
                         accountEmail = session.email
@@ -424,7 +495,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color,
                             runCatching {
                                 val grant = idRepository.refreshDesktopGrant()
                                 activeGrantToken = grant.token
-                                val catalog = desktopRepository.load(desktopAddress, grant.token)
+                                val catalog = desktopRepository.load(desktopAddress, grant.token, accountEmail)
                                 albums = catalog
                                 connectionMessage = "Computador conectado · ${catalog.sumOf { it.tracks.size }} faixas em ${catalog.size} álbuns."
                             }.onFailure { error ->
@@ -504,7 +575,11 @@ private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color,
                 activeGrantToken = approved.token
                 CobrePlaybackService.updateAuthorization(approved.token)
                 connectionMessage = "Acesso aprovado. Carregando biblioteca do computador…"
-                val catalog = desktopRepository.load(desktopAddress, approved.token)
+                desktopRepository.loadCachedCatalog(desktopAddress, accountEmail)?.let { cached ->
+                    albums = cached
+                    connectionMessage = "Biblioteca salva aberta · atualizando com $hostName…"
+                }
+                val catalog = desktopRepository.load(desktopAddress, approved.token, accountEmail)
                 albums = catalog
                 connectionMessage = "Computador conectado · ${catalog.sumOf { it.tracks.size }} faixas em ${catalog.size} álbuns."
                 connectionError = false
@@ -622,7 +697,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color,
                 .onSuccess { grant ->
                     activeGrantToken = grant.token
                     CobrePlaybackService.updateAuthorization(grant.token)
-                    runCatching { desktopRepository.load(desktopAddress, grant.token) }
+                    runCatching { desktopRepository.load(desktopAddress, grant.token, accountEmail) }
                         .onSuccess { albums = it; connectionMessage = "Biblioteca atualizada."; connectionError = false }
                         .onFailure { error -> connectionMessage = error.message ?: "Falha ao atualizar a biblioteca."; connectionError = true }
                 }.onFailure { error -> connectionMessage = error.message ?: "Autorização do computador expirada."; connectionError = true }
@@ -830,7 +905,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color,
 
     val settingsDialogHeight = when (settingsCategory) {
         "Letras" -> 350
-        "Aparência" -> 390
+        "Aparência" -> 500
         "Reprodução" -> 410
         "Backup" -> 410
         "Sobre e atualizações" -> 500
@@ -896,6 +971,27 @@ private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color,
                                     settingsPrefs.edit().putBoolean("album-backdrop", albumBackdropEnabled).apply()
                                 }, icon = TvIcon.Palette, compact = true, active = albumBackdropEnabled)
                             }
+                        }
+                        ConnectionSection("", "Fonte e leitura", icon = TvIcon.Info) {
+                            Text("Estilo da fonte", color = Muted, fontSize = 10.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("system" to "Sistema", "serif" to "Serif", "mono" to "Mono").forEach { (key, label) ->
+                                    TvButton(label, onClick = { onFontFamily(key) }, compact = true, active = fontFamilyKey == key)
+                                }
+                            }
+                            Text("Tamanho · ${(fontScale * 100f).toInt()}%", color = Muted, fontSize = 10.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(1f to "100%", 1.1f to "110%", 1.2f to "120%").forEach { (scale, label) ->
+                                    TvButton(label, onClick = { onFontScale(scale) }, compact = true, active = fontScale == scale)
+                                }
+                            }
+                            Text("Cor principal", color = Muted, fontSize = 10.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("default" to "Automática", "contrast" to "Contraste", "copper" to "Cobre").forEach { (key, label) ->
+                                    TvButton(label, onClick = { onTextColor(key) }, compact = true, active = textColorMode == key)
+                                }
+                            }
+                            Text("A cor automática mantém contraste no tema claro e no escuro.", color = Muted, fontSize = 9.sp)
                         }
                         }
 
@@ -1021,7 +1117,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color,
                                                         val grant = idRepository.refreshDesktopGrant()
                                                         activeGrantToken = grant.token
                                                         CobrePlaybackService.updateAuthorization(grant.token)
-                                                        desktopRepository.load(desktopAddress, grant.token)
+                                                        desktopRepository.load(desktopAddress, grant.token, accountEmail)
                                                     }.onSuccess { catalog ->
                                                         albums = catalog
                                                         connectionMessage = "Tailscale conectado · ${catalog.sumOf { it.tracks.size }} faixas em ${catalog.size} álbuns."
@@ -1053,6 +1149,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color,
                             ConnectionSection("", "Cobre TV", icon = TvIcon.Info) {
                                 Text("Versão ${BuildConfig.VERSION_NAME}", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("As atualizações do APK pedem confirmação do Android.", color = Muted, fontSize = 10.sp)
+                                Text("Cache local: capas até 512 MB; catálogo até 96 MB por conta e computador. Os dados salvos expiram em 60 dias.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                             }
                             ConnectionSection("", "Sobre o projeto", icon = TvIcon.Artists) {
                                 Text("Cobre TV é um projeto de Bruno C S Moraes, com contribuições de dilucas00. O app conecta a TV à biblioteca e ao áudio do Cobre Desktop.", color = TextPrimary)
@@ -1064,7 +1161,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color,
                                 }
                             }
                             ConnectionSection("", "Novidades desta versão", icon = TvIcon.Replay) {
-                                Text("Preferências mais compactas, fundo sutil com a cor da capa, busca menor e backup de configurações. Modo ambiente redesenhado para ficar mais discreto.", color = TextPrimary)
+                                Text("Agora você escolhe fonte, tamanho e cor do texto. O ícone do Cobre permanece visível e fica monocromático no player e no modo ambiente.", color = TextPrimary)
                                 TvButton("Ver versões", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } }, compact = true, icon = TvIcon.Refresh)
                             }
                         }
