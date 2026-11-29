@@ -20,6 +20,7 @@
 - O sink padrão Media3 foi mantido. Testes unitários, lint e APK passaram localmente. A compilação final foi publicada como [0.11.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.11.0-rc.1); o APK tem 12.622.478 bytes e SHA-256 `8352833E9EC16676E7C5BC758283D7BA657435DF4029BFFE37BE50E20F186D9B`. O usuário dispensou repetir o teste físico desta compilação.
 ## Próximas melhorias anotadas
 
+- **Retorno da conferência 0.15.0-rc.1:** os ícones de Artistas, Gêneros e Aleatório ainda parecem grandes por causa dos fundos/placas atrás deles; simplificar o desenho, reduzir esse fundo e compactar rótulos/ações para navegação rápida pelo controle remoto. Nas Preferências, as páginas Reprodução e Letras aparecem vazias: implementar opções úteis ou remover essas entradas até haver conteúdo real. Manter densidade leve e visual próximo ao Desktop.
 - **Player da TV:** modos de visualização adicionais; ocultação de letras e ajuste automático de espaço já implementados nesta versão.
 - **Visuais de reprodução:** modo ambiente/protetor de tela com capa em movimento lento; vinil como alternativa; VU/espectro somente quando a captura for confiável e não interferir no áudio.
 - **Navegação da biblioteca:** Máquina do Tempo por década, busca/ordenação/favoritos, gêneros, playlists, mais ouvidos e sugestões.
@@ -182,4 +183,10 @@
 - A TV publica metadados limitados da faixa e do estado de reprodução no Cobre ID; Mobile e Desktop os mostram enquanto o dispositivo está online.
 - Validação: 28 testes unitários, lint e APK passaram. APK publicado e instalado na TV; ADB confirmou `versionCode 19` e `versionName 0.15.0-rc.1`. O app foi aberto e deixado pronto para conferência.
 - O trabalho pausa aqui para o usuário avaliar a versão na TV. A próxima camada de controle remoto permanece anotada para depois dessa avaliação.
+
+## 2026-11-29 — retorno do usuário sobre a versão 0.15.0-rc.1
+
+- O usuário conferiu a instalação na TV: Artistas, Gêneros e Aleatório ainda têm fundos/placas visuais grandes e poluem a navegação. Pede ícones menores/simples e ações mais curtas.
+- As seções de Preferências para Reprodução e Letras estão vazias. Corrigir com controles reais e úteis ou retirar as opções vazias.
+- Priorizar estes ajustes de organização e legibilidade na próxima atualização, sem ampliar a tela com controles decorativos.
 
