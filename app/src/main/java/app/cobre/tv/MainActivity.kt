@@ -790,6 +790,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                                 Text("A cor de destaque acompanha o álbum tocando.", color = Muted, modifier = Modifier.align(Alignment.CenterVertically))
                             }
                         }
+                        }
 
                         if (settingsCategory == "Reprodução") {
                             ConnectionSection("", "Controles de reprodução") {
@@ -842,7 +843,6 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                                 }) { Text(if (lookupLyrics) "Busca de letras · ligada" else "Busca de letras · desligada") }
                                 Text("A letra sincronizada acompanha a faixa atual na tela de reprodução e no Modo cinema.", color = TextPrimary)
                             }
-                        }
                         }
 
                         if (settingsCategory == "Conta") {

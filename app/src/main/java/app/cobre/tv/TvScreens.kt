@@ -302,13 +302,13 @@ internal fun TvAlbumsScreen(
                     searchOpen = !searchOpen
                     if (!searchOpen) query = ""
                 }, size = 38.dp, iconSize = 18.dp)
-                TvButton(sort.label, onClick = { sort = AlbumSort.entries[(sort.ordinal + 1) % AlbumSort.entries.size] })
-                TvButton("Gênero: $genreFilter", onClick = {
+                TvButton(sort.label, onClick = { sort = AlbumSort.entries[(sort.ordinal + 1) % AlbumSort.entries.size] }, compact = true)
+                TvButton("Gênero · $genreFilter", onClick = {
                     genreFilter = genres[(genres.indexOf(genreFilter).coerceAtLeast(0) + 1) % genres.size]
-                }, modifier = Modifier.widthIn(max = 155.dp))
-                TvButton("Aleatório", onShuffleAll, icon = TvIcon.Shuffle, enabled = visibleAlbums.isNotEmpty() && !busy)
-                Spacer(Modifier.width(10.dp))
-                TvIconButton(TvIcon.Refresh, "Atualizar biblioteca", onRefresh, size = 38.dp, iconSize = 18.dp, enabled = canRefresh && !busy)
+                }, modifier = Modifier.widthIn(max = 145.dp), compact = true)
+                TvButton("Aleatório", onShuffleAll, icon = TvIcon.Shuffle, enabled = visibleAlbums.isNotEmpty() && !busy, compact = true)
+                Spacer(Modifier.width(4.dp))
+                TvIconButton(TvIcon.Refresh, "Atualizar biblioteca", onRefresh, size = 32.dp, iconSize = 16.dp, enabled = canRefresh && !busy)
             }
         }
         if (showActions && headerTitle == "Álbuns" && dailyAlbum != null && query.isBlank() && !searchOpen) {

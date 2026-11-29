@@ -310,24 +310,29 @@ internal fun TvButton(
     primary: Boolean = false,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
+    compact: Boolean = false,
 ) {
-    val foreground = if (primary) OnAccent else TextPrimary
+    val foreground = when {
+        primary -> OnAccent
+        compact -> Muted
+        else -> TextPrimary
+    }
     Row(
         modifier
-            .height(38.dp)
+            .height(if (compact) 30.dp else 38.dp)
             .alpha(if (enabled) 1f else .45f)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .tvClickable(RoundedCornerShape(50), enabled, 1.05f, onClick = onClick)
-            .background(if (primary) Copper else PanelHi)
-            .padding(horizontal = 14.dp),
+            .tvClickable(RoundedCornerShape(50), enabled, if (compact) 1.02f else 1.05f, onClick = onClick)
+            .background(if (primary) Copper else if (compact) Color.Transparent else PanelHi)
+            .padding(horizontal = if (compact) 9.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            TvIconView(icon, foreground, 18.dp)
-            Spacer(Modifier.width(8.dp))
+            TvIconView(icon, foreground, if (compact) 15.dp else 18.dp)
+            Spacer(Modifier.width(if (compact) 5.dp else 8.dp))
         }
-        Text(text, color = foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = foreground, fontSize = if (compact) 12.sp else 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

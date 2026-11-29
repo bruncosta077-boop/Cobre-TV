@@ -1,3 +1,10 @@
+## 0.16.0-rc.1 — navegação compacta e preferências corrigidas
+
+- Reduzi os controles de ordenação, gênero e aleatório na biblioteca: sem placas preenchidas em repouso, menos altura e ícones mais discretos; o contorno de foco do controle remoto continua visível.
+- Corrigi o agrupamento das Preferências: Reprodução e Letras estavam indevidamente condicionadas à categoria Aparência, por isso as duas páginas apareciam vazias. Agora cada categoria mostra seus controles existentes.
+- Reprodução reúne aleatório, repetição e modo ambiente/temporizador. Letras permite ligar/desligar a busca LRCLIB e explica como a letra aparece no player.
+- Validação local: 28 testes unitários, lint e montagem do APK passaram. APK: `app/build/outputs/apk/debug/app-debug.apk`.
+
 ## 0.15.0-rc.1 — estado de reprodução compartilhado
 
 - A TV publica na presença da própria conta Cobre ID a faixa, artista, álbum e estado tocando/pausado; posição e duração são limitadas a valores válidos.

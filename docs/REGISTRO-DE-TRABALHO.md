@@ -18,9 +18,15 @@
 - Incluí bip opcional de teste pela saída de mídia; a reprodução é pausada por menos de um segundo e retomada depois. O painel deixa claro que o Android não informa a rota selecionada nem o formato negociado com receiver/passthrough.
 - Capas passam a usar cache em memória e persistente de 96 MB com validade de 30 dias; nomes de arquivos são hashes e nenhum token/endereço é armazenado junto às imagens.
 - O sink padrão Media3 foi mantido. Testes unitários, lint e APK passaram localmente. A compilação final foi publicada como [0.11.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.11.0-rc.1); o APK tem 12.622.478 bytes e SHA-256 `8352833E9EC16676E7C5BC758283D7BA657435DF4029BFFE37BE50E20F186D9B`. O usuário dispensou repetir o teste físico desta compilação.
+## 2026-11-29 — Cobre TV 0.16.0-rc.1: ícones compactos e preferências
+
+- Reduzi a presença visual dos botões de ordenar, gênero e aleatório na biblioteca, mantendo foco claro no controle remoto.
+- Corrigi o fechamento da condição de Aparência que ocultava as categorias Reprodução e Letras. As preferências existentes agora ficam visíveis ao entrar em cada página.
+- Reprodução inclui aleatório, repetição e temporizador do modo ambiente; Letras inclui busca LRCLIB persistida e explicação de uso.
+- Validação: 28 testes unitários, lint e montagem passaram. APK 12,438,460 bytes; SHA-256 `9dd2e71f48a106227da9e28babe1bf2f83a14de5daa9e32c2dc513ec6e4f07d5`.
 ## Próximas melhorias anotadas
 
-- **Retorno da conferência 0.15.0-rc.1:** os ícones de Artistas, Gêneros e Aleatório ainda parecem grandes por causa dos fundos/placas atrás deles; simplificar o desenho, reduzir esse fundo e compactar rótulos/ações para navegação rápida pelo controle remoto. Nas Preferências, as páginas Reprodução e Letras aparecem vazias: implementar opções úteis ou remover essas entradas até haver conteúdo real. Manter densidade leve e visual próximo ao Desktop.
+- **Retorno da conferência 0.15.0-rc.1 (resolvido em 0.16.0-rc.1):** controles de ordenação, gênero e aleatório compactados; páginas Reprodução e Letras reexibidas após corrigir a condição de Aparência.
 - **Player da TV:** modos de visualização adicionais; ocultação de letras e ajuste automático de espaço já implementados nesta versão.
 - **Visuais de reprodução:** modo ambiente/protetor de tela com capa em movimento lento; vinil como alternativa; VU/espectro somente quando a captura for confiável e não interferir no áudio.
 - **Navegação da biblioteca:** Máquina do Tempo por década, busca/ordenação/favoritos, gêneros, playlists, mais ouvidos e sugestões.
@@ -189,4 +195,3 @@
 - O usuário conferiu a instalação na TV: Artistas, Gêneros e Aleatório ainda têm fundos/placas visuais grandes e poluem a navegação. Pede ícones menores/simples e ações mais curtas.
 - As seções de Preferências para Reprodução e Letras estão vazias. Corrigir com controles reais e úteis ou retirar as opções vazias.
 - Priorizar estes ajustes de organização e legibilidade na próxima atualização, sem ampliar a tela com controles decorativos.
-
