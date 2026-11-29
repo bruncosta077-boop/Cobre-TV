@@ -161,4 +161,4 @@ Esta versão ainda usa `FakeMusicSource`, não adiciona mídia ao ExoPlayer e n�
 - A ordenação alterna entre artista, ano, título A–Z e grupos por década, mantendo a navegação pelo controle remoto.
 - A visualização por décadas agrupa capas em fileiras horizontais e coloca itens sem ano no fim.
 - A filtragem e a ordenação rodam fora da thread da interface, para manter a navegação responsiva mesmo com bibliotecas grandes.
-- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passam localmente; APK será anexado ao GitHub neste pacote.
+- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram localmente. [APK 0.12.0-rc.1 no GitHub](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.12.0-rc.1).

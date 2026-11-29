@@ -159,4 +159,4 @@
 - Adicionei busca por título de álbum, artista, faixa ou gênero e ordenação por artista, ano ou título.
 - A opção “Décadas” agrupa os álbuns por ano em fileiras de capas horizontais; itens sem ano aparecem no final.
 - O índice de busca é montado quando a biblioteca muda; a filtragem/ordenação rodam em `Dispatchers.Default`, sem percorrer metadados na thread da interface a cada tecla.
-- Testes unitários, lint e APK passaram localmente; sem instalação física na TV conforme pedido. Publicação do pacote em andamento.
+- Testes unitários, lint e APK passaram localmente; sem instalação física na TV conforme pedido. Publicado em [0.12.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.12.0-rc.1), APK de 12.672.432 bytes, SHA-256 `5E9B691F72587E49C18D3CC08F85877705B3932218A3B35FCF628892DD24C711`.
