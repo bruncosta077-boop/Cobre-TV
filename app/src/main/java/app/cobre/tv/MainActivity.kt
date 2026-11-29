@@ -234,6 +234,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     var viewingAlbum by remember { mutableStateOf<DesktopAlbum?>(null) }
     var viewingArtist by remember { mutableStateOf<String?>(null) }
     var showNowPlaying by remember { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
     var lyricsLoading by remember { mutableStateOf(false) }
     var lyrics by remember { mutableStateOf<TvLyrics?>(null) }
     var playerPositionMs by remember { mutableLongStateOf(0L) }
@@ -254,8 +255,9 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
         if (!artist.isNullOrBlank()) artistInfo = ArtistInfoRepository.lookup(artist)
         artistInfoLoading = false
     }
-    BackHandler(enabled = showNowPlaying || viewingArtist != null || viewingAlbum != null) {
+    BackHandler(enabled = showQueue || showNowPlaying || viewingArtist != null || viewingAlbum != null) {
         when {
+            showQueue -> showQueue = false
             showNowPlaying -> showNowPlaying = false
             viewingArtist != null -> viewingArtist = null
             else -> viewingAlbum = null
@@ -263,6 +265,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     }
     var nowPlaying by remember { mutableStateOf(player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()) }
     var playing by remember { mutableStateOf(player.isPlaying) }
+    var queueRevision by remember { mutableIntStateOf(0) }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -271,6 +274,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                 nowPlaying = mediaItem?.mediaMetadata?.title?.toString().orEmpty()
                 trackIndex = player.currentMediaItemIndex
             }
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { queueRevision++ }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { shuffleEnabled = shuffleModeEnabled }
             override fun onRepeatModeChanged(newRepeatMode: Int) { repeatMode = newRepeatMode }
         }
@@ -443,6 +447,17 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
         value = if (track == null || activeGrantToken.isBlank()) null else desktopRepository.loadCover(desktopAddress, track.id, activeGrantToken)
     }
     val hasQueue = player.mediaItemCount > 0
+    val queueItems = remember(queueRevision, trackIndex) {
+        (0 until player.mediaItemCount).map { index ->
+            val metadata = player.getMediaItemAt(index).mediaMetadata
+            TvQueueEntry(
+                title = metadata.title?.toString().orEmpty().ifBlank { "Faixa ${index + 1}" },
+                artist = metadata.artist?.toString().orEmpty(),
+                album = metadata.albumTitle?.toString().orEmpty(),
+                isCurrent = index == player.currentMediaItemIndex,
+            )
+        }
+    }
     val nextIndex = player.nextMediaItemIndex
     val nextTitle = if (hasQueue && nextIndex >= 0) selectedAlbum?.tracks?.getOrNull(nextIndex)?.title else null
     val remainingTracks = if (hasQueue && !shuffleEnabled) (player.mediaItemCount - trackIndex - 1).coerceAtLeast(0) else null
@@ -505,7 +520,15 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
             }
         },
     ) {
-        if (showNowPlaying && hasQueue) {
+        if (showQueue && hasQueue) {
+            TvQueueScreen(
+                items = queueItems,
+                onBack = { showQueue = false },
+                onPlay = { index -> player.seekTo(index, 0L); player.play(); showQueue = false; showNowPlaying = true },
+                onMove = { from, to -> player.moveMediaItem(from, to); queueRevision++ },
+                onRemove = { index -> player.removeMediaItem(index); queueRevision++ },
+            )
+        } else if (showNowPlaying && hasQueue) {
             TvNowPlayingScreen(
                 title = currentTitle,
                 artist = currentArtist,
@@ -524,6 +547,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                 lyricsLoading = lyricsLoading,
                 lyricsEnabled = lookupLyrics,
                 onBack = { showNowPlaying = false },
+                onQueue = { showQueue = true },
                 onArtist = { viewingArtist = currentArtist; showNowPlaying = false },
                 onSeekBy = { delta -> seekBy(delta) },
                 onToggleShuffle = { setShuffle(!shuffleEnabled) },

@@ -4,15 +4,15 @@ O código do Cobre é proprietário e está disponível publicamente para inspe�
 
 ![Banner do Cobre TV](app/src/main/res/drawable/banner.png)
 
-Aplicativo em **protótipo — versão 0.9.0-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um único endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. Não é preciso digitar portas: o app completa `8080` para o Server e `8787` para o Desktop quando o endereço é informado sem porta. Com aprovação no Desktop, reproduz áudio diretamente pela rede local ou Tailscale, mantém o player em serviço de mídia Android e informa presença e métricas agregadas ao Cobre Server. A biblioteca usa capas compactas; selecionar álbum abre um perfil da banda e sua lista de faixas. A interface segue o Cobre Desktop: barra lateral, capas circulares e barra de player fixa. O player em tela cheia mostra capa (ou vinil), próxima faixa, qualidade e letras LRCLIB sincronizadas quando disponíveis. Configurações ficam separadas por grupo e categoria na engrenagem, incluindo reprodução e letras.
+Aplicativo em **protótipo — versão 0.10.0-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um único endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. Não é preciso digitar portas: o app completa `8080` para o Server e `8787` para o Desktop quando o endereço é informado sem porta. Com aprovação no Desktop, reproduz áudio diretamente pela rede local ou Tailscale, mantém o player em serviço de mídia Android e informa presença e métricas agregadas ao Cobre Server. A biblioteca usa capas compactas; selecionar álbum abre um perfil da banda e sua lista de faixas. A interface segue o Cobre Desktop: barra lateral, capas circulares e barra de player fixa. O player em tela cheia mostra capa (ou vinil), próxima faixa, qualidade e letras LRCLIB sincronizadas quando disponíveis. Configurações ficam separadas por grupo e categoria na engrenagem, incluindo reprodução e letras.
 
-**[Baixar Cobre TV 0.9.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.9.0-rc.1/Cobre-TV-0.9.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.9.0-rc.1)
+**[Baixar Cobre TV 0.10.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.10.0-rc.1/Cobre-TV-0.10.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.9.0-rc.1)
 
 ## O que existe hoje
 
 - Manifesto para Android TV, navegação por controle remoto e banner de início.
 - Interface para controle remoto com grade da biblioteca real, capas/metadados carregados do Desktop e barra de reprodução.
-- Media3 ExoPlayer reproduz as faixas do álbum selecionado, com fila do álbum e controles anterior, pausar/tocar e próxima.
+- Media3 ExoPlayer reproduz as faixas do álbum selecionado. A fila dedicada permite tocar, mover e remover faixas com o controle remoto.
 - `MediaSessionService` mantém a reprodução em segundo plano e oferece metadados/controles compatíveis com o sistema e controles de mídia.
 - Ícone e banner Cobre incluídos nos recursos do Android.
 - Tela única de Conexões para configurar Server, conta Cobre ID, Desktop local/remoto e autorização.
@@ -48,3 +48,5 @@ O APK de depuração aparece em `app/build/outputs/apk/debug/app-debug.apk`. Ess
 ## Versões e créditos
 
 Consulte [`CHANGELOG.md`](CHANGELOG.md) para as notas da versão e [`docs/REGISTRO-DE-TRABALHO.md`](docs/REGISTRO-DE-TRABALHO.md) para validações e pendências. Projeto de Bruno C S Moraes, com contribuições de [@dilucas00](https://github.com/dilucas00).
+
+

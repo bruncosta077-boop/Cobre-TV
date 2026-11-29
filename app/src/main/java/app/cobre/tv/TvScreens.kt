@@ -80,6 +80,8 @@ import kotlinx.coroutines.launch
 
 internal enum class TvSection { Albums, Artists }
 
+internal data class TvQueueEntry(val title: String, val artist: String, val album: String, val isCurrent: Boolean)
+
 internal val ErrorColor = Color(0xFFE58B78)
 
 internal fun plural(count: Int, one: String, many: String): String = "$count ${if (count == 1) one else many}"
@@ -619,6 +621,7 @@ internal fun TvNowPlayingScreen(
     lyricsLoading: Boolean,
     lyricsEnabled: Boolean,
     onBack: () -> Unit,
+    onQueue: () -> Unit,
     onArtist: () -> Unit,
     onSeekBy: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
@@ -642,6 +645,8 @@ internal fun TvNowPlayingScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TvIconButton(TvIcon.Back, "Voltar à biblioteca", onBack, size = 40.dp, iconSize = 20.dp)
                 TvLabel("TOCANDO AGORA", Modifier.padding(start = 12.dp).weight(1f))
+                TvIconButton(TvIcon.NowPlaying, "Abrir fila de reprodução", onQueue, size = 40.dp, iconSize = 20.dp)
+                Spacer(Modifier.width(8.dp))
                 TvIconButton(TvIcon.Vinyl, "Alternar entre capa e vinil", {
                     visual = if (visual == TvPlayerVisual.Cover) TvPlayerVisual.Vinyl else TvPlayerVisual.Cover
                 }, size = 40.dp, iconSize = 20.dp, active = visual == TvPlayerVisual.Vinyl)
@@ -696,6 +701,67 @@ internal fun TvNowPlayingScreen(
                     if (repeatMode == Player.REPEAT_MODE_ONE) TvIcon.RepeatOne else TvIcon.Repeat, "Repetir", onCycleRepeat,
                     size = 48.dp, active = repeatMode != Player.REPEAT_MODE_OFF,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TvQueueScreen(
+    items: List<TvQueueEntry>,
+    onBack: () -> Unit,
+    onPlay: (Int) -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onRemove: (Int) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    val firstActionFocus = remember { FocusRequester() }
+    RequestFocusOnShow(firstActionFocus)
+    Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 52.dp, vertical = 30.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TvIconButton(TvIcon.Back, "Voltar ao player", onBack, size = 44.dp)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text("Fila de reprodução", color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("${items.size} faixas · escolha uma faixa ou reorganize o que vem a seguir", color = Muted, fontSize = 14.sp)
+            }
+        }
+        if (items.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("A fila está vazia", color = Muted, fontSize = 22.sp)
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().padding(top = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                listItemsIndexed(items, key = { index, item -> "$index:${item.title}:${item.artist}" }) { index, item ->
+                    val shape = RoundedCornerShape(16.dp)
+                    Row(
+                        Modifier.fillMaxWidth().clip(shape).background(if (item.isCurrent) PanelHi else Panel)
+                            .border(1.dp, if (item.isCurrent) Copper.copy(alpha = .6f) else Hairline, shape)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("${index + 1}", color = Muted, fontSize = 16.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.widthIn(min = 34.dp))
+                        TvButton(
+                            text = if (item.isCurrent) "Tocando" else "Tocar",
+                            onClick = { onPlay(index) },
+                            icon = if (item.isCurrent) TvIcon.Pause else TvIcon.Play,
+                            primary = item.isCurrent,
+                            focusRequester = if (index == 0) firstActionFocus else null,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(item.artist, item.album).filter(String::isNotBlank).joinToString(" · "), color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        TvButton("↑ Subir", { if (index > 0) onMove(index, index - 1) }, enabled = index > 0)
+                        TvButton("↓ Descer", { if (index < items.lastIndex) onMove(index, index + 1) }, enabled = index < items.lastIndex)
+                        TvButton("Remover", { onRemove(index) })
+                    }
+                }
             }
         }
     }
