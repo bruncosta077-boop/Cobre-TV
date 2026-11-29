@@ -1,3 +1,11 @@
+## Próximas melhorias anotadas
+
+- **Player da TV:** oferecer modos de visualização e um controle explícito para exibir/ocultar letras. Quando não houver letra, recolher o painel automaticamente e dar mais espaço à capa/vinil e aos dados da faixa, sem deixar uma área vazia. Manter isso acessível no player sem poluir os controles principais.
+- **Visuais de reprodução:** modo ambiente/protetor de tela com capa em movimento lento; vinil como alternativa; VU/espectro somente quando a captura for confiável e não interferir no áudio.
+- **Navegação da biblioteca:** Máquina do Tempo por década, busca/ordenação/favoritos, gêneros, playlists, mais ouvidos e sugestões.
+- **Contexto musical:** créditos de músicos/produtores e informações da banda/álbum carregadas sem bloquear a reprodução.
+- **Áudio:** mostrar caminho do sinal e formato/saída reais; equalizador paramétrico, ReplayGain e lado A/B apenas com processamento e dados efetivos. Preservar primeiro a saída padrão estável.
+- **Experiência conectada:** controle da TV pelo Mobile, Jam/fila colaborativa e Cobre Replay anual, priorizados depois da estabilidade básica da fila e da conexão.
 ## 2026-11-29 — Cobre TV 0.10.0-rc.1: fila de reprodução
 
 - Adicionei uma tela “Fila de reprodução” acessível no player. Exibe itens e permite ir direto a uma faixa, mover faixa acima/abaixo e remover, usando botões visíveis e navegáveis pelo D-pad.
@@ -137,5 +145,6 @@
 - Validar pareamento, descoberta local, autorização, capas, reprodução e reconexão Tailscale em Android TV/Google TV físico.
 - Tratar mudança/perda de rede durante reprodução e permitir retomada do stream.
 - Definir assinatura estável e distribuição para Android TV depois de confirmar atualização e reinstalação em dispositivo físico.
+
 
 
