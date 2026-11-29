@@ -18,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Keeps the TV's music player alive and controllable after the screen is left. */
 @UnstableApi
@@ -65,6 +66,47 @@ class CobrePlaybackService : MediaSessionService() {
                     idRepository.restoreSession()
                     idRepository.refreshDesktopGrant()
                 }.onSuccess { grant -> setAuthorization(grant.token) }
+            }
+        }
+        val history = TvListeningHistory(this)
+        serviceScope.launch {
+            var trackedUri = ""
+            var title = ""
+            var artist = ""
+            var album = ""
+            var playedAtMs = 0L
+            var listenedMs = 0L
+            var lastPositionMs = 0L
+            suspend fun saveCurrent() {
+                if (listenedMs >= TvListeningHistory.MIN_LISTEN_MS) {
+                    val event = TvListenRecord(title, artist, album, playedAtMs, listenedMs)
+                    withContext(Dispatchers.IO) { history.record(event) }
+                }
+                listenedMs = 0L
+            }
+            while (isActive) {
+                val item = player.currentMediaItem
+                val uri = item?.localConfiguration?.uri?.toString().orEmpty()
+                if (uri != trackedUri) {
+                    saveCurrent()
+                    trackedUri = uri
+                    val metadata = item?.mediaMetadata
+                    title = metadata?.title?.toString().orEmpty()
+                    artist = metadata?.artist?.toString().orEmpty()
+                    album = metadata?.albumTitle?.toString().orEmpty()
+                    playedAtMs = System.currentTimeMillis()
+                    lastPositionMs = player.currentPosition.coerceAtLeast(0L)
+                } else {
+                    val position = player.currentPosition.coerceAtLeast(0L)
+                    val advancedBy = position - lastPositionMs
+                    if (player.isPlaying && advancedBy in 1L..1_500L) listenedMs += advancedBy
+                    lastPositionMs = position
+                }
+                if (trackedUri.isNotBlank() && player.playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                    saveCurrent()
+                    trackedUri = ""
+                }
+                delay(1_000L)
             }
         }
     }

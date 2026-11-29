@@ -209,6 +209,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     val desktopDiscovery = remember(context) { DesktopDiscovery(context) }
     val scope = rememberCoroutineScope()
     val favoritesPrefs = remember(context) { context.getSharedPreferences("cobre-tv-favorites", android.content.Context.MODE_PRIVATE) }
+    val listeningHistory = remember(context) { TvListeningHistory(context) }
 
     var serverAddress by remember { mutableStateOf(idRepository.serverUrl) }
     var desktopAddress by remember { mutableStateOf(idRepository.desktopOrigin) }
@@ -248,6 +249,8 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     var playerPositionMs by remember { mutableLongStateOf(0L) }
     var playerDurationMs by remember { mutableLongStateOf(0L) }
     var streamMeasurement by remember { mutableStateOf<TvStreamMeasurement?>(null) }
+    var listeningHistoryRevision by remember { mutableIntStateOf(TvListeningHistory.revision) }
+    var replayYear by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) }
     var artistInfo by remember { mutableStateOf<ArtistInfo?>(null) }
     var artistInfoLoading by remember { mutableStateOf(false) }
     var section by remember { mutableStateOf(TvSection.Albums) }
@@ -450,6 +453,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
             playerPositionMs = player.currentPosition.coerceAtLeast(0L)
             playerDurationMs = player.duration.takeIf { it > 0 } ?: 0L
             streamMeasurement = CobrePlaybackService.recentMeasurement()
+            listeningHistoryRevision = TvListeningHistory.revision
             delay(500L)
         }
     }
@@ -617,6 +621,13 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                     )
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         when {
+                            section == TvSection.Replay -> TvReplayScreen(
+                                summary = remember(listeningHistoryRevision, replayYear) {
+                                    buildTvReplay(listeningHistory.read(), replayYear)
+                                },
+                                year = replayYear,
+                                onYearChange = { replayYear = it },
+                            )
                             albums.isEmpty() -> TvEmptyLibrary(
                                 message = connectionMessage,
                                 isError = connectionError,

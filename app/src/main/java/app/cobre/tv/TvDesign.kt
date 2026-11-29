@@ -93,7 +93,7 @@ internal fun Modifier.tvClickable(
 // Ícones desenhados em Canvas (não dependem de fonte nem de biblioteca de ícones).
 // ---------------------------------------------------------------------------------------------
 internal enum class TvIcon {
-    Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Settings, NowPlaying, Lyrics, SignalPath, Back, Refresh, Vinyl,
+    Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Replay, Settings, NowPlaying, Lyrics, SignalPath, Back, Refresh, Vinyl,
 }
 
 @Composable
@@ -194,6 +194,12 @@ internal fun DrawScope.drawTvIcon(icon: TvIcon, tint: Color) {
         TvIcon.Search -> {
             ring(tint, s, 10.5f, 10.5f, 6.2f, 2f)
             line(tint, s, 15f, 15f, 21f, 21f, 2.2f)
+        }
+        TvIcon.Replay -> {
+            bar(tint, s, 3.5f, 13f, 3f, 8f, 1.1f)
+            bar(tint, s, 8.5f, 9f, 3f, 12f, 1.1f)
+            bar(tint, s, 13.5f, 5f, 3f, 16f, 1.1f)
+            bar(tint, s, 18.5f, 10f, 3f, 11f, 1.1f)
         }
         TvIcon.Settings -> {
             ring(tint, s, 12f, 12f, 3.1f, 1.9f)
@@ -308,12 +314,12 @@ internal fun TvButton(
     val foreground = if (primary) OnAccent else TextPrimary
     Row(
         modifier
-            .height(40.dp)
+            .height(38.dp)
             .alpha(if (enabled) 1f else .45f)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .tvClickable(RoundedCornerShape(50), enabled, 1.05f, onClick = onClick)
             .background(if (primary) Copper else PanelHi)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -331,8 +337,8 @@ internal fun TvIconButton(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
-    iconSize: Dp = 22.dp,
+    size: Dp = 40.dp,
+    iconSize: Dp = 19.dp,
     primary: Boolean = false,
     active: Boolean = false,
     enabled: Boolean = true,

@@ -49,6 +49,28 @@ class TvLibraryLogicTest {
         assertNull(albumOfTheDay(emptyList(), 20_000))
     }
 
+    @Test fun replayAggregatesOnlySelectedYearAndRanksArtistsAlbumsAndTracks() {
+        val calendar = java.util.Calendar.getInstance()
+        val year = calendar.get(java.util.Calendar.YEAR)
+        val now = System.currentTimeMillis()
+        val records = listOf(
+            TvListenRecord("Song A", "Band", "Record", now, 120_000),
+            TvListenRecord("Song A", "Band", "Record", now, 90_000),
+            TvListenRecord("Song B", "Other", "Other record", now, 60_000),
+            TvListenRecord("Old song", "Old band", "Old record", calendar.apply { add(java.util.Calendar.YEAR, -1) }.timeInMillis, 500_000),
+        )
+        val replay = buildTvReplay(records, year)
+        assertEquals(3, replay.plays)
+        assertEquals(4L, replay.listeningMinutes)
+        assertEquals(TvReplayRank("Band", "", 2), replay.artists.first())
+        assertEquals(TvReplayRank("Song A", "Band", 2), replay.tracks.first())
+        assertEquals(TvReplayRank("Record", "Band", 2), replay.albums.first())
+    }
+
+    @Test fun replayIgnoresSessionsShorterThanThirtySeconds() {
+        assertEquals(0, buildTvReplay(listOf(TvListenRecord("Short", "Band", "Record", System.currentTimeMillis(), 29_999)), java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)).plays)
+    }
+
     @Test fun shuffleSampleRespectsLimitAndKeepsOnlyLibraryTracks() {
         val tracks = (1..50).map { track(it) }
         val sample = pickShuffleSample(tracks, 10, Random(42))

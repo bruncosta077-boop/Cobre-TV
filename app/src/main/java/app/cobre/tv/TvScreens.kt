@@ -82,7 +82,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class TvSection { Albums, Artists, Favorites }
+internal enum class TvSection { Albums, Artists, Favorites, Replay }
 private enum class AlbumSort(val label: String) { Artist("Artista"), Year("Ano"), Title("A–Z"), Decade("Décadas") }
 
 internal data class TvQueueEntry(val title: String, val artist: String, val album: String, val isCurrent: Boolean)
@@ -126,6 +126,7 @@ internal fun TvSidebar(
         SidebarItem(TvIcon.Albums, "Álbuns", section == TvSection.Albums) { onSection(TvSection.Albums) }
         SidebarItem(TvIcon.Artists, "Artistas", section == TvSection.Artists) { onSection(TvSection.Artists) }
         SidebarItem(TvIcon.Star, "Favoritos", section == TvSection.Favorites) { onSection(TvSection.Favorites) }
+        SidebarItem(TvIcon.Replay, "Cobre Replay", section == TvSection.Replay) { onSection(TvSection.Replay) }
         if (hasPlayer) {
             Spacer(Modifier.height(14.dp))
             TvLabel("AGORA", Modifier.padding(start = 10.dp, bottom = 4.dp), Muted)
@@ -145,7 +146,7 @@ private fun SidebarItem(icon: TvIcon, label: String, selected: Boolean, onClick:
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TvIconView(icon, if (selected) Copper else Muted, 20.dp)
+        TvIconView(icon, if (selected) Copper else Muted, 18.dp)
         Text(
             label, color = if (selected) TextPrimary else Muted, fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -243,6 +244,8 @@ internal fun TvAlbumsScreen(
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(AlbumSort.Artist) }
+    var genreFilter by remember(albums) { mutableStateOf("Todos") }
+    val genres = remember(albums) { listOf("Todos") + albums.flatMap { it.tracks }.map { it.genre.trim() }.filter(String::isNotBlank).distinctBy { it.lowercase() }.sortedBy { it.lowercase() } }
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(searchOpen) {
         if (searchOpen) {
@@ -255,10 +258,13 @@ internal fun TvAlbumsScreen(
             album to (listOf(album.title, album.artist) + album.tracks.flatMap { listOf(it.title, it.genre) }).joinToString(" ").lowercase()
         }
     }
-    val visibleAlbums by produceState(initialValue = albums, searchIndex, query, sort) {
+    val visibleAlbums by produceState(initialValue = albums, searchIndex, query, sort, genreFilter) {
         val needle = query.trim().lowercase()
         value = withContext(Dispatchers.Default) {
-            val matching = searchIndex.filter { (_, searchable) -> needle.isBlank() || searchable.contains(needle) }.map { it.first }
+            val matching = searchIndex.filter { (album, searchable) ->
+                (needle.isBlank() || searchable.contains(needle)) &&
+                    (genreFilter == "Todos" || album.tracks.any { it.genre.equals(genreFilter, ignoreCase = true) })
+            }.map { it.first }
             when (sort) {
                 AlbumSort.Artist -> matching.sortedWith(compareBy<DesktopAlbum> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
                 AlbumSort.Year -> matching.sortedWith(compareByDescending<DesktopAlbum> { albumYear(it) ?: 0 }.thenBy { it.artist.lowercase() }.thenBy { it.title.lowercase() })
@@ -295,11 +301,14 @@ internal fun TvAlbumsScreen(
                 TvIconButton(TvIcon.Search, if (searchOpen) "Fechar busca" else "Buscar álbum, artista ou faixa", {
                     searchOpen = !searchOpen
                     if (!searchOpen) query = ""
-                })
+                }, size = 38.dp, iconSize = 18.dp)
                 TvButton(sort.label, onClick = { sort = AlbumSort.entries[(sort.ordinal + 1) % AlbumSort.entries.size] })
+                TvButton("Gênero: $genreFilter", onClick = {
+                    genreFilter = genres[(genres.indexOf(genreFilter).coerceAtLeast(0) + 1) % genres.size]
+                }, modifier = Modifier.widthIn(max = 155.dp))
                 TvButton("Aleatório", onShuffleAll, icon = TvIcon.Shuffle, enabled = visibleAlbums.isNotEmpty() && !busy)
                 Spacer(Modifier.width(10.dp))
-                TvIconButton(TvIcon.Refresh, "Atualizar biblioteca", onRefresh, enabled = canRefresh && !busy)
+                TvIconButton(TvIcon.Refresh, "Atualizar biblioteca", onRefresh, size = 38.dp, iconSize = 18.dp, enabled = canRefresh && !busy)
             }
         }
         if (showActions && headerTitle == "Álbuns" && dailyAlbum != null && query.isBlank() && !searchOpen) {
@@ -325,7 +334,14 @@ internal fun TvAlbumsScreen(
         }
         if (visibleAlbums.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(if (query.isNotBlank()) "Nada encontrado para ‘$query’." else emptyMessage, color = Muted, fontSize = 16.sp)
+                Text(
+                    when {
+                        query.isNotBlank() -> "Nada encontrado para ‘$query’."
+                        genreFilter != "Todos" -> "Nenhum álbum no gênero ‘$genreFilter’."
+                        else -> emptyMessage
+                    },
+                    color = Muted, fontSize = 16.sp,
+                )
             }
         } else if (sort == AlbumSort.Decade) LazyColumn(
             state = decadeListState,
@@ -415,6 +431,90 @@ internal fun TvArtistsScreen(
             }
         }
     }
+}
+
+@Composable
+internal fun TvReplayScreen(
+    summary: TvReplaySummary,
+    year: Int,
+    onYearChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.fillMaxSize().padding(horizontal = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Cobre Replay", color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("Seu ano em música · dados guardados somente nesta TV", color = Muted, fontSize = 13.sp)
+            }
+            TvButton("‹  Ano anterior", onClick = { onYearChange(year - 1) }, enabled = year > 2020)
+            Spacer(Modifier.width(10.dp))
+            TvLabel(year.toString(), color = Copper2)
+            Spacer(Modifier.width(10.dp))
+            TvButton("Ano seguinte  ›", onClick = { onYearChange(year + 1) }, enabled = year < java.util.Calendar.getInstance().get(java.util.Calendar.YEAR))
+        }
+        if (summary.plays == 0) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TvIconView(TvIcon.Replay, Copper2, 32.dp)
+                    Text("Seu Replay começa agora", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text("As faixas ouvidas por pelo menos 30 segundos aparecem aqui.", color = Muted, fontSize = 15.sp)
+                    Text("O Cobre não importa histórico anterior a esta versão.", color = Muted, fontSize = 12.sp)
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ReplayStat("REPRODUÇÕES", summary.plays.toString(), Modifier.weight(1f))
+                ReplayStat("TEMPO OUVINDO", replayDuration(summary.listeningMinutes), Modifier.weight(1f))
+                ReplayStat("ARTISTAS", summary.artists.size.toString(), Modifier.weight(1f))
+            }
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                ReplayRanking("Artistas mais ouvidos", summary.artists, Modifier.weight(1f))
+                ReplayRanking("Álbuns mais ouvidos", summary.albums, Modifier.weight(1f))
+                ReplayRanking("Faixas mais ouvidas", summary.tracks, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplayStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(Panel).border(1.dp, Hairline, RoundedCornerShape(16.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        TvLabel(label, color = Muted)
+        Text(value, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ReplayRanking(title: String, rows: List<TvReplayRank>, modifier: Modifier = Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(Panel).border(1.dp, Hairline, RoundedCornerShape(16.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Text(title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        rows.forEachIndexed { index, row ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${index + 1}", color = Copper2, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(row.name, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (row.artist.isNotBlank() && row.artist != row.name) Text(row.artist, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text("${row.plays}×", color = Muted, fontSize = 12.sp)
+            }
+        }
+        if (rows.isEmpty()) Text("Ainda sem dados", color = Muted, fontSize = 12.sp)
+    }
+}
+
+private fun replayDuration(minutes: Long): String = when {
+    minutes < 60 -> "$minutes min"
+    minutes < 24 * 60 -> "${minutes / 60} h ${minutes % 60} min"
+    else -> "${minutes / (24 * 60)} d ${(minutes % (24 * 60)) / 60} h"
 }
 
 @Composable

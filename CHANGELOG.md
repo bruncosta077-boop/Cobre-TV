@@ -1,3 +1,12 @@
+## 0.14.0-rc.1 — Cobre Replay local
+
+- Adiciona uma página de resumo anual acessível pelo controle remoto: reproduções, tempo ouvido e rankings de artistas, álbuns e faixas.
+- O histórico é registrado localmente na TV e só conta sessões com pelo menos 30 segundos ouvidos. Mantém no máximo 2.000 registros e não guarda áudio, caminhos de arquivos, tokens ou credenciais.
+- A tela informa quando ainda não há dados e deixa claro que o resumo começa nesta versão; não inventa histórico anterior.
+- Biblioteca: filtro rápido por gênero aplicado junto à busca e à ordenação já existente.
+- Refinamento de TV: ícones da navegação e ações de busca/atualização menores, com botões um pouco mais compactos para reduzir ruído sem prejudicar o foco do controle.
+- Validação local concluída: 28 testes unitários, lint e montagem do APK passaram. A TV permanece na 0.12.0-rc.1, conforme pedido, para conferência pelo usuário.
+
 ## 0.11.0-rc.1 — player, diagnóstico de áudio e cache de capas
 
 - O player oculta automaticamente o painel quando a faixa não tem letra ou a busca está desativada.

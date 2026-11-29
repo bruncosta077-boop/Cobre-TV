@@ -1,3 +1,13 @@
+## 2026-11-29 — Cobre TV 0.14.0-rc.1: Cobre Replay
+
+- Adicionei um histórico de audição local à TV. Uma sessão vira reprodução contada quando a faixa foi ouvida por pelo menos 30 segundos; registros guardam somente título/artista/álbum, horário e duração ouvida, com limite de 2.000 eventos.
+- A nova página Cobre Replay mostra total de reproduções, tempo ouvido e os cinco artistas, álbuns e faixas mais tocados por ano. A navegação e a escolha do ano usam o controle remoto.
+- O resumo começa a ser coletado nesta versão; dados anteriores não são simulados. Nenhum áudio, caminho de arquivo ou credencial é guardado no histórico.
+- Próximas prioridades anotadas: reduzir tamanho/peso visual dos ícones de navegação para uma TV; encurtar o fluxo de entrada e conexão em um único caminho; adicionar filtros de biblioteca. Preservar os controles grandes apenas onde são importantes para foco e uso com D-pad.
+- Integração seguinte: sessão compartilhada de reprodução entre Desktop, Mobile e TV. O dispositivo que toca deve publicar “tocando agora” e aceitar comandos dos outros aparelhos após autorização; avaliar o protocolo já disponível no Desktop/Server/Mobile antes de criar endpoints novos. Meta: identificar um único destino (“controlar TV”/“controlar computador”) com estado sincronizado, sem duplicar conexões ou expor tokens.
+- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram em Java 17; 28 testes, zero falhas. APK debug/RC: 12.835.464 bytes; SHA-256 `D6EB4AC18F573AFF59AE943A0D00BBF7FEB8EE308F7C40A1FAF0739A8319DF67`.
+- A TV do usuário permanece instalada em 0.12.0-rc.1 até ele conferir; não instalar versões seguintes sem pedido explícito.
+
 ## 2026-11-29 — Cobre TV 0.11.0-rc.1: player adapta-se às letras
 
 - A tela de reprodução agora esconde o painel automaticamente quando não existe letra ou a busca está desligada. Quando há letra, o usuário alterna sua exibição por um botão acessível pelo controle.
