@@ -1,3 +1,14 @@
+## 2026-11-29 — Cobre TV 0.17.0-rc.1: refinamento visual amplo
+
+- Reorganizei as Preferências com ícones em todas as categorias e nos cartões, hierarquia menor e dimensões que acompanham o conteúdo. Reduzi o excesso nos cabeçalhos, páginas de álbum/artista, fila e botões; mantive o contorno e a navegação D-pad.
+- A busca da biblioteca abre a partir da lupa e usa um campo menor. O modo ambiente agora tem capa de 300 dp com movimento lento, título discreto e sem instrução persistente na tela. O fundo com degradê da capa pode ser ligado/desligado em Aparência; a escolha fica salva.
+- Adicionei exportação/importação de backup JSON de preferências: tema, fundo do álbum, modo ambiente/temporizador, letras, aleatório/repetição, endereços do Server/Desktop e favoritos. Tokens, sessões, senhas e e-mail da conta não são exportados. O backup é um arquivo escolhido pelo usuário; ainda não há sincronização de preferências no Server.
+- A página Sobre identifica Bruno C S Moraes e o colaborador @dilucas00, explica a licença proprietária e abre a relação de licenças dos componentes em `THIRD-PARTY-LICENSES.md`.
+- Cache de capas existente confirmado: LRU de 24 MB em memória, cache persistente até 96 MB/30 dias, decodificação limitada a 700 px. A leitura e o filtro de busca permanecem fora da thread visual; grades preguiçosas usam chaves estáveis. Animação do modo ambiente usa atualização de camada gráfica. Isso reduz trabalho no scroll e evita pressionar a UI, mas não registrei medição formal de 60 fps com profiler.
+- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram em JDK 17. Foram 28 testes, sem falhas. Instalado na Mi TV por ADB; `dumpsys package` confirmou `versionCode=21`, `versionName=0.17.0-rc.1`.
+- APK debug/RC: 12.765.621 bytes; SHA-256 `A1C6E44368E0DEB61F4E19C055A28EA138F63DC9C4548920F35E1F05FAC386A5`.
+- Estado do Cobre Connect: a TV publica “tocando agora” na presença do Cobre ID. Comando remoto pelo Mobile/Desktop e transferência da sessão ainda faltam.
+- Release: [v0.17.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.17.0-rc.1).
 ## 2026-11-29 — Cobre TV 0.14.0-rc.1: Cobre Replay
 
 - Adicionei um histórico de audição local à TV. Uma sessão vira reprodução contada quando a faixa foi ouvida por pelo menos 30 segundos; registros guardam somente título/artista/álbum, horário e duração ouvida, com limite de 2.000 eventos.

@@ -1,9 +1,14 @@
-## 0.16.0-rc.1 — navegação compacta e preferências corrigidas
+## 0.17.0-rc.1 — Preferências enxutas, modo ambiente e identidade do projeto
 
-- Reduzi os controles de ordenação, gênero e aleatório na biblioteca: sem placas preenchidas em repouso, menos altura e ícones mais discretos; o contorno de foco do controle remoto continua visível.
-- Corrigi o agrupamento das Preferências: Reprodução e Letras estavam indevidamente condicionadas à categoria Aparência, por isso as duas páginas apareciam vazias. Agora cada categoria mostra seus controles existentes.
-- Reprodução reúne aleatório, repetição e modo ambiente/temporizador. Letras permite ligar/desligar a busca LRCLIB e explica como a letra aparece no player.
-- Validação local: 28 testes unitários, lint e montagem do APK passaram. APK: `app/build/outputs/apk/debug/app-debug.apk`.
+- Reduzi as telas de Preferências: tamanho adaptado à categoria, navegação lateral mais compacta, tipografia menor e ícones consistentes em cada seção. Reprodução, Letras e Aparência deixam de parecer páginas vazias.
+- Reduzi a busca da biblioteca para um campo curto que só aparece ao tocar na lupa; diminui também cabeçalhos, botões e espaçamento nas telas de álbum, artista, fila e player.
+- Refiz o modo ambiente com capa menor, movimento lento e identificação discreta da faixa. Adicionei fundo opcional em degradê usando a cor predominante da capa no player e no modo ambiente.
+- Adicionei backup JSON para exportar/restaurar preferências, endereços e favoritos. Senhas, tokens e sessões não são exportados; as preferências também ficam salvas localmente na TV.
+- A tela Sobre agora identifica o projeto e o colaborador e oferece links para o aviso proprietário do Cobre e as licenças de terceiros. Consulte também [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md).
+- O cache de capas permanece em memória (24 MB) e em disco (até 96 MB por 30 dias), com decodificação reduzida para 700 px. Busca e leitura de capas continuam fora da thread visual; as listas usam carregamento sob demanda e chaves estáveis.
+- Validação local: 28 testes unitários, lint e montagem do APK passaram em Java 17. Instalado na Mi TV via ADB; versão confirmada `0.17.0-rc.1`.
+- Cobre Connect: esta versão publica o estado “tocando agora” da TV para a conta. Controle remoto da TV por Mobile/Desktop e transferência da reprodução ainda não estão implementados.
+- APK debug/RC (12.765.621 bytes; SHA-256 `A1C6E44368E0DEB61F4E19C055A28EA138F63DC9C4548920F35E1F05FAC386A5`) publicado em [GitHub Releases](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.17.0-rc.1).
 
 ## 0.15.0-rc.1 — estado de reprodução compartilhado
 

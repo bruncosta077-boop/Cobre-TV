@@ -3,6 +3,8 @@ package app.cobre.tv
 import android.os.Bundle
 import android.os.SystemClock
 import android.content.ComponentName
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -73,6 +75,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @UnstableApi
 class MainActivity : ComponentActivity() {
@@ -193,7 +196,7 @@ fun CobreTvApp(player: Player) {
     var lightTheme by remember { mutableStateOf(appearance.getBoolean("light", false)) }
     var albumAccent by remember { mutableStateOf(Color(DEFAULT_ACCENT)) }
     CobreTvTheme(dark = !lightTheme, accent = albumAccent) {
-        CobreTvContent(player, isLight = lightTheme, onToggleTheme = {
+        CobreTvContent(player, isLight = lightTheme, albumAccent = albumAccent, onToggleTheme = {
             lightTheme = !lightTheme
             appearance.edit().putBoolean("light", lightTheme).apply()
         }, onAlbumAccent = { albumAccent = it })
@@ -202,13 +205,14 @@ fun CobreTvApp(player: Player) {
 
 @Composable
 @UnstableApi
-private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -> Unit, onAlbumAccent: (Color) -> Unit) {
+private fun CobreTvContent(player: Player, isLight: Boolean, albumAccent: Color, onToggleTheme: () -> Unit, onAlbumAccent: (Color) -> Unit) {
     val context = LocalContext.current
     val idRepository = remember { TvIdRepository(context) }
     val desktopRepository = remember(context) { DesktopLibraryRepository(context) }
     val desktopDiscovery = remember(context) { DesktopDiscovery(context) }
     val scope = rememberCoroutineScope()
     val favoritesPrefs = remember(context) { context.getSharedPreferences("cobre-tv-favorites", android.content.Context.MODE_PRIVATE) }
+    val settingsPrefs = remember(context) { context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE) }
     val listeningHistory = remember(context) { TvListeningHistory(context) }
 
     var serverAddress by remember { mutableStateOf(idRepository.serverUrl) }
@@ -227,10 +231,10 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     var showConnectionsDialog by remember { mutableStateOf(false) }
     var settingsCategory by remember { mutableStateOf("Conta") }
     var lookupLyrics by remember {
-        mutableStateOf(context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE).getBoolean("lyrics-online", true))
+        mutableStateOf(settingsPrefs.getBoolean("lyrics-online", true))
     }
-    var shuffleEnabled by remember { mutableStateOf(player.shuffleModeEnabled) }
-    var repeatMode by remember { mutableIntStateOf(player.repeatMode) }
+    var shuffleEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("shuffle", player.shuffleModeEnabled)) }
+    var repeatMode by remember { mutableIntStateOf(settingsPrefs.getInt("repeat-mode", player.repeatMode).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ONE)) }
     var showAdvancedConnection by remember { mutableStateOf(false) }
     var pairingChallenge by remember { mutableStateOf<TvPairingChallenge?>(null) }
     var pairingJob by remember { mutableStateOf<Job?>(null) }
@@ -240,8 +244,9 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     var showNowPlaying by remember { mutableStateOf(false) }
     var showAudioChecker by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
-    var ambientEnabled by remember { mutableStateOf(context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE).getBoolean("ambient-enabled", true)) }
-    var ambientDelayMinutes by remember { mutableIntStateOf(context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE).getInt("ambient-delay-minutes", 5)) }
+    var ambientEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("ambient-enabled", true)) }
+    var ambientDelayMinutes by remember { mutableIntStateOf(settingsPrefs.getInt("ambient-delay-minutes", 5)) }
+    var albumBackdropEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("album-backdrop", true)) }
     var showAmbient by remember { mutableStateOf(false) }
     var lastInteractionAtMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var lyricsLoading by remember { mutableStateOf(false) }
@@ -250,6 +255,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     var playerDurationMs by remember { mutableLongStateOf(0L) }
     var streamMeasurement by remember { mutableStateOf<TvStreamMeasurement?>(null) }
     var listeningHistoryRevision by remember { mutableIntStateOf(TvListeningHistory.revision) }
+    var backupMessage by remember { mutableStateOf("") }
     var replayYear by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) }
     var artistInfo by remember { mutableStateOf<ArtistInfo?>(null) }
     var artistInfoLoading by remember { mutableStateOf(false) }
@@ -259,6 +265,69 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     var lastOpenedArtist by remember { mutableStateOf<String?>(null) }
     val albumGridState = rememberLazyGridState()
     val artistGridState = rememberLazyGridState()
+
+    val exportSettingsBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val backup = org.json.JSONObject()
+                .put("format", "cobre-tv-settings")
+                .put("schema", 1)
+                .put("lightTheme", isLight)
+                .put("albumBackdrop", albumBackdropEnabled)
+                .put("lyricsOnline", lookupLyrics)
+                .put("ambientEnabled", ambientEnabled)
+                .put("ambientDelayMinutes", ambientDelayMinutes)
+                .put("shuffle", shuffleEnabled)
+                .put("repeatMode", repeatMode)
+                .put("serverAddress", idRepository.serverUrl)
+                .put("desktopAddress", idRepository.desktopOrigin)
+                .put("favoriteAlbums", org.json.JSONArray(favoriteAlbumIds.sorted()))
+            scope.launch {
+                runCatching {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(backup.toString(2).toByteArray(Charsets.UTF_8)) }
+                            ?: error("Não foi possível criar o arquivo de backup.")
+                    }
+                }.onSuccess { backupMessage = "Backup das preferências salvo." }
+                    .onFailure { backupMessage = it.message ?: "Não foi possível salvar o backup." }
+            }
+        }
+    }
+    val importSettingsBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val result = runCatching {
+                val backup = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { org.json.JSONObject(it.readText()) }
+                        ?: error("Não foi possível ler o arquivo selecionado.")
+                }
+                require(backup.optString("format") == "cobre-tv-settings" && backup.optInt("schema") == 1) { "Este arquivo não é um backup compatível do Cobre TV." }
+                val restoredLightTheme = backup.optBoolean("lightTheme", isLight)
+                if (restoredLightTheme != isLight) onToggleTheme()
+                albumBackdropEnabled = backup.optBoolean("albumBackdrop", true)
+                lookupLyrics = backup.optBoolean("lyricsOnline", true)
+                ambientEnabled = backup.optBoolean("ambientEnabled", true)
+                ambientDelayMinutes = backup.optInt("ambientDelayMinutes", 5).let { if (it in listOf(2, 5, 10)) it else 5 }
+                shuffleEnabled = backup.optBoolean("shuffle", false)
+                repeatMode = backup.optInt("repeatMode", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ONE)
+                player.shuffleModeEnabled = shuffleEnabled
+                player.repeatMode = repeatMode
+                val favorites = backup.optJSONArray("favoriteAlbums")?.let { array -> buildSet { for (i in 0 until array.length()) array.optString(i).takeIf(String::isNotBlank)?.let(::add) } }.orEmpty()
+                favoriteAlbumIds = favorites
+                favoritesPrefs.edit().putStringSet("albums", favorites).apply()
+                backup.optString("serverAddress").takeIf(String::isNotBlank)?.let { idRepository.saveServerUrl(it); serverAddress = idRepository.serverUrl }
+                backup.optString("desktopAddress").takeIf(String::isNotBlank)?.let { idRepository.saveDesktopOrigin(it); desktopAddress = idRepository.desktopOrigin }
+                settingsPrefs.edit()
+                    .putBoolean("album-backdrop", albumBackdropEnabled)
+                    .putBoolean("lyrics-online", lookupLyrics)
+                    .putBoolean("ambient-enabled", ambientEnabled)
+                    .putInt("ambient-delay-minutes", ambientDelayMinutes)
+                    .putBoolean("shuffle", shuffleEnabled)
+                    .putInt("repeat-mode", repeatMode)
+                    .apply()
+            }
+            result.onSuccess { backupMessage = "Preferências restauradas. Por segurança, contas e tokens não entram no backup." }
+                .onFailure { backupMessage = it.message ?: "Não foi possível restaurar este backup." }
+        }
+    }
 
     LaunchedEffect(viewingArtist, viewingAlbum?.artist) {
         val artist = viewingArtist ?: viewingAlbum?.artist
@@ -281,6 +350,8 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     var queueRevision by remember { mutableIntStateOf(0) }
 
     DisposableEffect(player) {
+        player.shuffleModeEnabled = shuffleEnabled
+        player.repeatMode = repeatMode
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -288,8 +359,14 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                 trackIndex = player.currentMediaItemIndex
             }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { queueRevision++ }
-            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { shuffleEnabled = shuffleModeEnabled }
-            override fun onRepeatModeChanged(newRepeatMode: Int) { repeatMode = newRepeatMode }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                shuffleEnabled = shuffleModeEnabled
+                settingsPrefs.edit().putBoolean("shuffle", shuffleModeEnabled).apply()
+            }
+            override fun onRepeatModeChanged(newRepeatMode: Int) {
+                repeatMode = newRepeatMode
+                settingsPrefs.edit().putInt("repeat-mode", newRepeatMode).apply()
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
@@ -516,6 +593,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     fun setShuffle(enabled: Boolean) {
         shuffleEnabled = enabled
         player.shuffleModeEnabled = enabled
+        settingsPrefs.edit().putBoolean("shuffle", enabled).apply()
     }
     fun toggleFavorite(album: DesktopAlbum) {
         val next = favoriteAlbumIds.toMutableSet().apply { if (!add(album.id)) remove(album.id) }
@@ -529,6 +607,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
             else -> Player.REPEAT_MODE_OFF
         }
         player.repeatMode = repeatMode
+        settingsPrefs.edit().putInt("repeat-mode", repeatMode).apply()
     }
     fun togglePlayPause() { if (player.isPlaying) player.pause() else player.play() }
     fun seekBy(deltaMs: Long) {
@@ -587,6 +666,8 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                 title = currentTitle,
                 artist = currentArtist,
                 album = currentAlbumTitle,
+                accent = albumAccent,
+                albumBackdropEnabled = albumBackdropEnabled,
                 year = currentTrack?.year?.takeIf { it > 0 },
                 quality = currentTrack?.qualityLabel.orEmpty(),
                 cover = playerCover,
@@ -743,8 +824,19 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
             }
         }
         if (showAmbient) {
-            TvAmbientScreen(title = currentTitle, artist = currentArtist, cover = playerCover)
+            TvAmbientScreen(title = currentTitle, artist = currentArtist, cover = playerCover, accent = albumAccent, albumBackdropEnabled = albumBackdropEnabled)
         }
+    }
+
+    val settingsDialogHeight = when (settingsCategory) {
+        "Letras" -> 350
+        "Aparência" -> 390
+        "Reprodução" -> 410
+        "Backup" -> 410
+        "Sobre e atualizações" -> 500
+        "Computador" -> 390
+        "Acesso remoto" -> 430
+        else -> 380 // QR abre uma tela própria; a página de conta só precisa do endereço e do pareamento.
     }
 
     if (showConnectionsDialog) {
@@ -753,112 +845,123 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             androidx.compose.material3.Surface(
-                modifier = Modifier.fillMaxWidth(0.9f).widthIn(max = 1040.dp).heightIn(min = 500.dp, max = 850.dp),
-                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth(0.88f).widthIn(max = 920.dp).height(settingsDialogHeight.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = Panel,
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.border),
                 shadowElevation = 24.dp,
             ) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 26.dp)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(painterResource(R.mipmap.ic_launcher), "Cobre", Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)))
-                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                            Text("Configurações", color = TextPrimary, style = MaterialTheme.typography.headlineSmall)
-                            Text("Conexão e aparência", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Image(painterResource(R.mipmap.ic_launcher), "Cobre", Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)))
+                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                            Text("Preferências", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Ajustes do Cobre TV", color = Muted, fontSize = 10.sp)
                         }
-                        Button(onClick = { showConnectionsDialog = false }) { Text("Fechar") }
+                        TvIconButton(TvIcon.Close, "Fechar preferências", { showConnectionsDialog = false }, size = 30.dp, iconSize = 14.dp)
                     }
-                    Spacer(Modifier.height(18.dp))
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        Column(Modifier.width(205.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("EXPERIÊNCIA", color = Copper2, fontSize = 10.sp, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 2.dp))
-                            listOf("Aparência", "Reprodução", "Letras").forEach { category -> TvSettingsNavItem(category, selected = settingsCategory == category) { settingsCategory = category } }
-                            Text("CONEXÃO", color = Copper2, fontSize = 10.sp, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 2.dp))
-                            listOf("Conta", "Computador", "Acesso remoto").forEach { category -> TvSettingsNavItem(category, selected = settingsCategory == category) { settingsCategory = category } }
-                            Text("APLICATIVO", color = Copper2, fontSize = 10.sp, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 2.dp))
-                            TvSettingsNavItem("Sobre e atualizações", selected = settingsCategory == "Sobre e atualizações") { settingsCategory = "Sobre e atualizações" }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.width(154.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("EXPERIÊNCIA", color = Copper2, fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 3.dp, bottom = 1.dp))
+                            TvSettingsNavItem(TvIcon.Palette, "Aparência", settingsCategory == "Aparência") { settingsCategory = "Aparência" }
+                            TvSettingsNavItem(TvIcon.NowPlaying, "Reprodução", settingsCategory == "Reprodução") { settingsCategory = "Reprodução" }
+                            TvSettingsNavItem(TvIcon.Lyrics, "Letras", settingsCategory == "Letras") { settingsCategory = "Letras" }
+                            Text("CONEXÃO", color = Copper2, fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 1.dp))
+                            TvSettingsNavItem(TvIcon.Artists, "Conta", settingsCategory == "Conta") { settingsCategory = "Conta" }
+                            TvSettingsNavItem(TvIcon.Computer, "Computador", settingsCategory == "Computador") { settingsCategory = "Computador" }
+                            TvSettingsNavItem(TvIcon.SignalPath, "Acesso remoto", settingsCategory == "Acesso remoto") { settingsCategory = "Acesso remoto" }
+                            Text("APLICATIVO", color = Copper2, fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 1.dp))
+                            TvSettingsNavItem(TvIcon.Backup, "Backup", settingsCategory == "Backup") { settingsCategory = "Backup" }
+                            TvSettingsNavItem(TvIcon.Info, "Sobre e atualizações", settingsCategory == "Sobre e atualizações") { settingsCategory = "Sobre e atualizações" }
                         }
                         Column(
                             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
                         if (settingsCategory == "Aparência") {
-                        ConnectionSection("", "Aparência") {
-                            Text("Tema", color = Muted)
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Button(onClick = onToggleTheme) { Text(if (isLight) "Usar tema escuro" else "Usar tema claro") }
-                                Text("A cor de destaque acompanha o álbum tocando.", color = Muted, modifier = Modifier.align(Alignment.CenterVertically))
+                        ConnectionSection("", "Aparência", icon = TvIcon.Palette) {
+                            Text("Tema", color = Muted, fontSize = 10.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvButton(if (isLight) "Tema escuro" else "Tema claro", onToggleTheme, icon = TvIcon.Palette, compact = true)
+                                Text("O destaque acompanha a capa.", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Fundo com cor do álbum", color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                                    Text("Degradê suave no player e no modo ambiente.", color = Muted, fontSize = 9.sp)
+                                }
+                                TvButton(if (albumBackdropEnabled) "Ligado" else "Desligado", onClick = {
+                                    albumBackdropEnabled = !albumBackdropEnabled
+                                    settingsPrefs.edit().putBoolean("album-backdrop", albumBackdropEnabled).apply()
+                                }, icon = TvIcon.Palette, compact = true, active = albumBackdropEnabled)
                             }
                         }
                         }
 
                         if (settingsCategory == "Reprodução") {
-                            ConnectionSection("", "Controles de reprodução") {
-                                Text("Os controles abaixo também ficam disponíveis na tela Tocando agora.", color = Muted)
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Button(onClick = { shuffleEnabled = !shuffleEnabled; player.shuffleModeEnabled = shuffleEnabled }) {
-                                        Text(if (shuffleEnabled) "Aleatório · ligado" else "Aleatório · desligado")
-                                    }
-                                    Button(onClick = {
+                            ConnectionSection("", "Reprodução", icon = TvIcon.NowPlaying) {
+                                Text("Aleatório e repetição também ficam no player.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TvButton("Aleatório", { shuffleEnabled = !shuffleEnabled; player.shuffleModeEnabled = shuffleEnabled }, icon = TvIcon.Shuffle, compact = true, active = shuffleEnabled)
+                                    TvButton("Repetição · " + when (repeatMode) {
+                                        Player.REPEAT_MODE_ALL -> "fila"
+                                        Player.REPEAT_MODE_ONE -> "faixa"
+                                        else -> "desligada"
+                                    }, onClick = {
                                         repeatMode = when (repeatMode) {
                                             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
                                             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
                                             else -> Player.REPEAT_MODE_OFF
                                         }
                                         player.repeatMode = repeatMode
-                                    }) {
-                                        Text("Repetição · " + when (repeatMode) {
-                                            Player.REPEAT_MODE_ALL -> "fila"
-                                            Player.REPEAT_MODE_ONE -> "faixa"
-                                            else -> "desligada"
-                                        })
-                                    }
+                                    }, icon = TvIcon.Repeat, compact = true, active = repeatMode != Player.REPEAT_MODE_OFF)
                                 }
                             }
-                            ConnectionSection("", "Modo ambiente") {
-                                Text("Durante a reprodução, a capa se move lentamente para reduzir a imagem estática. Pressione qualquer botão para voltar.", color = Muted)
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Button(onClick = {
+                            ConnectionSection("", "Modo ambiente", icon = TvIcon.Vinyl) {
+                                Text("Move a capa devagar durante pausas na interação. Qualquer botão retorna ao app.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    TvButton(if (ambientEnabled) "Ativado" else "Desativado", onClick = {
                                         ambientEnabled = !ambientEnabled
-                                        context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE).edit().putBoolean("ambient-enabled", ambientEnabled).apply()
-                                    }) { Text(if (ambientEnabled) "Modo ambiente · ligado" else "Modo ambiente · desligado") }
-                                    Text("Ativar após:", color = Muted)
+                                        settingsPrefs.edit().putBoolean("ambient-enabled", ambientEnabled).apply()
+                                    }, compact = true, active = ambientEnabled)
+                                    Text("Iniciar após", color = Muted, fontSize = 10.sp)
                                     listOf(2, 5, 10).forEach { minutes ->
-                                        Button(onClick = {
+                                        TvButton("${minutes} min", onClick = {
                                             ambientDelayMinutes = minutes
-                                            context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE).edit().putInt("ambient-delay-minutes", minutes).apply()
-                                        }) { Text(if (ambientDelayMinutes == minutes) "${minutes} min · atual" else "$minutes min") }
+                                            settingsPrefs.edit().putInt("ambient-delay-minutes", minutes).apply()
+                                        }, compact = true, active = ambientDelayMinutes == minutes)
                                     }
                                 }
                             }
                         }
 
                         if (settingsCategory == "Letras") {
-                            ConnectionSection("", "Letras de músicas") {
-                                Text("Quando você abre Letras, o Cobre procura uma versão sincronizada no LRCLIB. A consulta usa somente artista, faixa, álbum e duração — o áudio não é enviado.", color = Muted)
-                                Button(onClick = {
+                            ConnectionSection("", "Letras", icon = TvIcon.Lyrics) {
+                                Text("Busca letras sincronizadas no LRCLIB usando artista, faixa, álbum e duração. O áudio não é enviado.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                TvButton(if (lookupLyrics) "Busca de letras ligada" else "Busca de letras desligada", onClick = {
                                     lookupLyrics = !lookupLyrics
-                                    context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE).edit().putBoolean("lyrics-online", lookupLyrics).apply()
+                                    settingsPrefs.edit().putBoolean("lyrics-online", lookupLyrics).apply()
                                     if (!lookupLyrics) lyrics = null
-                                }) { Text(if (lookupLyrics) "Busca de letras · ligada" else "Busca de letras · desligada") }
-                                Text("A letra sincronizada acompanha a faixa atual na tela de reprodução e no Modo cinema.", color = TextPrimary)
+                                }, icon = TvIcon.Lyrics, compact = true, active = lookupLyrics)
+                                Text("Quando disponível, a letra acompanha a faixa no player e no Modo cinema.", color = TextPrimary, fontSize = 10.sp, lineHeight = 14.sp)
                             }
                         }
 
                         if (settingsCategory == "Conta") {
-                        Text("A música vai direto do Desktop para esta TV. O Server coordena a conta e a autorização; não retransmite áudio.", color = Muted)
+                        Text("O áudio vai direto do Desktop para a TV. O Server coordena conta e autorização.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
 
                         ConnectionSection("1", "Cobre Server") {
-                            OutlinedTextField(value = serverAddress, onValueChange = { serverAddress = it }, label = { Text("Cobre Server · rede local ou Tailscale", color = Muted) }, placeholder = { Text("http://100.82.9.13", color = Muted) }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary, focusedLabelColor = Copper2, unfocusedLabelColor = Muted, focusedBorderColor = Copper2, unfocusedBorderColor = Muted.copy(alpha = .55f), cursorColor = Copper2))
+                            OutlinedTextField(value = serverAddress, onValueChange = { serverAddress = it }, label = { Text("Cobre Server · rede local ou Tailscale", color = Muted, fontSize = 10.sp) }, placeholder = { Text("http://100.82.9.13", color = Muted, fontSize = 10.sp) }, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, lineHeight = 14.sp), singleLine = true, modifier = Modifier.fillMaxWidth(), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary, focusedLabelColor = Copper2, unfocusedLabelColor = Muted, focusedBorderColor = Copper2, unfocusedBorderColor = Muted.copy(alpha = .55f), cursorColor = Copper2))
                             Text("Informe só o IP ou nome do computador; a TV completa a porta do serviço.", color = Muted)
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Button(onClick = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                TvButton("Salvar e testar", onClick = {
                                     try {
                                         idRepository.saveServerUrl(serverAddress); serverAddress = idRepository.serverUrl
                                         scope.launch { runCatching { idRepository.checkServer() }.onSuccess { ok -> connectionMessage = if (ok) "Cobre Server conectado." else "O endereço não respondeu como Cobre Server."; connectionError = !ok }.onFailure { e -> connectionMessage = e.message ?: "Não foi possível alcançar o Server."; connectionError = true } }
                                     } catch (error: Exception) { connectionMessage = error.message ?: "Endereço inválido."; connectionError = true }
-                                }, enabled = !busy) { Text("Salvar e testar") }
-                                Button(onClick = {
+                                }, enabled = !busy, compact = true, icon = TvIcon.Refresh)
+                                TvButton(if (accountEmail.isBlank()) "Vincular por QR" else "Vincular outra conta", onClick = {
                                     if (serverAddress.isBlank()) { connectionMessage = "Informe primeiro o endereço do Cobre Server."; connectionError = true }
                                     else scope.launch {
                                         busy = true
@@ -880,9 +983,9 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                                             }
                                         } catch (error: Exception) { connectionMessage = error.message ?: "Não foi possível gerar o pareamento."; connectionError = true; busy = false }
                                     }
-                                }, enabled = !busy && serverAddress.isNotBlank()) { Text(if (accountEmail.isBlank()) "Vincular por QR" else "Vincular outra conta") }
+                                }, enabled = !busy && serverAddress.isNotBlank(), compact = true, primary = true)
                             }
-                            if (accountEmail.isNotBlank()) Text("Conta conectada · $accountEmail", color = Color(0xFFD3C8BC))
+                            if (accountEmail.isNotBlank()) Text("Conta conectada · $accountEmail", color = Color(0xFFD3C8BC), fontSize = 10.sp)
                         }
                         }
 
@@ -890,21 +993,19 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                         ConnectionSection("2", "Computador nesta rede") {
                             Text("A TV encontra o Desktop automaticamente. Escolha um e aprove o pedido no próprio Desktop.", color = Muted)
                             if (nearbyDesktops.isEmpty()) Text("Procurando computadores locais…", color = Muted)
-                            nearbyDesktops.forEach { nearby -> Button(onClick = { connectDesktop(nearby.hostId, nearby.name, nearby.origin) }, enabled = !busy && accountEmail.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Conectar · ${nearby.name}") } }
+                            nearbyDesktops.forEach { nearby -> TvButton("Conectar · ${nearby.name}", onClick = { connectDesktop(nearby.hostId, nearby.name, nearby.origin) }, enabled = !busy && accountEmail.isNotBlank(), modifier = Modifier.fillMaxWidth(), compact = true, icon = TvIcon.Computer) }
                             desktopHosts.filter { host -> nearbyDesktops.none { it.hostId == host.id } }.forEach { host ->
-                                Button(onClick = { connectDesktop(host.id, host.name, desktopAddress) }, enabled = host.online && !busy && accountEmail.isNotBlank() && desktopAddress.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                                    Text("${host.name}${if (host.online) " · Online" else " · Offline"}")
-                                }
+                                TvButton("${host.name}${if (host.online) " · Online" else " · Offline"}", onClick = { connectDesktop(host.id, host.name, desktopAddress) }, enabled = host.online && !busy && accountEmail.isNotBlank() && desktopAddress.isNotBlank(), modifier = Modifier.fillMaxWidth(), compact = true, icon = TvIcon.Computer)
                             }
                         }
                         }
 
                         if (settingsCategory == "Acesso remoto") {
                         ConnectionSection("3", "Fora de casa · Tailscale") {
-                            Text("Instale o Tailscale na TV e no computador e entre na mesma rede privada. Digite o IP 100.x ou nome MagicDNS do computador; não abra portas no roteador.", color = Muted)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                OutlinedTextField(value = tailscaleHost, onValueChange = { tailscaleHost = it }, label = { Text("IP 100.x ou nome .ts.net", color = Muted) }, placeholder = { Text("meu-pc.tailnet.ts.net", color = Muted) }, singleLine = true, modifier = Modifier.weight(1f), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary, focusedLabelColor = Copper2, unfocusedLabelColor = Muted, focusedBorderColor = Copper2, unfocusedBorderColor = Muted.copy(alpha = .55f), cursorColor = Copper2))
-                                Button(onClick = {
+                                Text("Instale o Tailscale na TV e no computador e entre na mesma rede privada. Digite o IP 100.x ou nome MagicDNS do computador; não abra portas no roteador.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                OutlinedTextField(value = tailscaleHost, onValueChange = { tailscaleHost = it }, label = { Text("IP 100.x ou nome .ts.net", color = Muted, fontSize = 10.sp) }, placeholder = { Text("meu-pc.tailnet.ts.net", color = Muted, fontSize = 10.sp) }, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, lineHeight = 14.sp), singleLine = true, modifier = Modifier.weight(1f), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary, focusedLabelColor = Copper2, unfocusedLabelColor = Muted, focusedBorderColor = Copper2, unfocusedBorderColor = Muted.copy(alpha = .55f), cursorColor = Copper2))
+                                TvButton("Usar Tailscale", onClick = {
                                     try {
                                         val (server, desktop) = TvNetworkEndpoint.tailscaleOrigins(tailscaleHost)
                                         idRepository.saveServerUrl(server); idRepository.saveDesktopOrigin(desktop)
@@ -933,30 +1034,50 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                                             }.onFailure { e -> connectionMessage = e.message ?: "Não foi possível alcançar o Server pelo Tailscale."; connectionError = true }
                                         }
                                     } catch (error: Exception) { connectionMessage = error.message ?: "Endereço Tailscale inválido."; connectionError = true }
-                                }, enabled = !busy) { Text("Usar Tailscale") }
+                                }, enabled = !busy, compact = true, icon = TvIcon.SignalPath, primary = true)
                             }
                         }
 
-                        TvAction(if (showAdvancedConnection) "Ocultar endereços avançados" else "Opções avançadas · servidores separados", onClick = { showAdvancedConnection = !showAdvancedConnection })
+                        TvButton(if (showAdvancedConnection) "Ocultar opções avançadas" else "Endereços separados", onClick = { showAdvancedConnection = !showAdvancedConnection }, compact = true, active = showAdvancedConnection, icon = TvIcon.Computer)
                         if (showAdvancedConnection) ConnectionSection("A", "Endereços separados") {
                             OutlinedTextField(value = desktopAddress, onValueChange = { desktopAddress = it }, label = { Text("Endereço do Desktop") }, placeholder = { Text("http://100.82.9.13") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Text("A porta 8787 é adicionada automaticamente quando você informar só o IP.", color = Muted)
-                            Button(onClick = {
+                            TvButton("Salvar Desktop", onClick = {
                                 try { idRepository.saveDesktopOrigin(desktopAddress); desktopAddress = idRepository.desktopOrigin; connectionMessage = "Endereço do Desktop salvo."; connectionError = false }
                                 catch (error: Exception) { connectionMessage = error.message ?: "Endereço inválido."; connectionError = true }
-                            }, enabled = !busy) { Text("Salvar Desktop") }
+                            }, enabled = !busy, compact = true)
                         }
                         }
 
                         if (settingsCategory == "Sobre e atualizações") {
-                            ConnectionSection("", "Cobre TV") {
-                                Text("Versão instalada · ${BuildConfig.VERSION_NAME}", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
-                                Text("Cobre TV acompanha o Desktop na TV. As atualizações do APK precisam da confirmação de instalação do Android.", color = Muted)
+                            ConnectionSection("", "Cobre TV", icon = TvIcon.Info) {
+                                Text("Versão ${BuildConfig.VERSION_NAME}", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("As atualizações do APK pedem confirmação do Android.", color = Muted, fontSize = 10.sp)
                             }
-                            ConnectionSection("", "Novidades desta versão") {
-                                Text("Modo ambiente configurável com capa em movimento suave e Álbum do dia com opção para ouvir o disco inteiro em ordem.", color = TextPrimary)
-                                Text("A biblioteca também oferece busca, ordenação, décadas e Favoritos. O modo ambiente pode ser desligado ou atrasado nas Configurações de reprodução.", color = Muted)
-                                TvAction("Ver versões e baixar", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } })
+                            ConnectionSection("", "Sobre o projeto", icon = TvIcon.Artists) {
+                                Text("Cobre TV é um projeto de Bruno C S Moraes, com contribuições de dilucas00. O app conecta a TV à biblioteca e ao áudio do Cobre Desktop.", color = TextPrimary)
+                                Text("O código é proprietário e público para inspeção. Componentes de terceiros mantêm suas próprias licenças.", color = Muted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    TvButton("Projeto", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV"))) } }, compact = true, icon = TvIcon.Computer)
+                                    TvButton("Licença do Cobre", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/blob/main/LICENSE"))) } }, compact = true, icon = TvIcon.Info)
+                                    TvButton("Licenças de terceiros", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/blob/main/THIRD-PARTY-LICENSES.md"))) } }, compact = true, icon = TvIcon.Backup)
+                                }
+                            }
+                            ConnectionSection("", "Novidades desta versão", icon = TvIcon.Replay) {
+                                Text("Preferências mais compactas, fundo sutil com a cor da capa, busca menor e backup de configurações. Modo ambiente redesenhado para ficar mais discreto.", color = TextPrimary)
+                                TvButton("Ver versões", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } }, compact = true, icon = TvIcon.Refresh)
+                            }
+                        }
+
+                        if (settingsCategory == "Backup") {
+                            ConnectionSection("", "Backup de preferências", icon = TvIcon.Backup) {
+                                Text("Exporte ou restaure o tema, os efeitos visuais, reprodução, letras, endereços e favoritos. O arquivo fica onde você escolher.", color = TextPrimary)
+                                Text("Senhas, sessões e tokens de acesso nunca são incluídos. Depois de apagar os dados do app, será necessário entrar no Cobre ID novamente.", color = Muted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TvButton("Criar backup", onClick = { backupMessage = ""; exportSettingsBackup.launch("cobre-tv-preferencias.json") }, compact = true, primary = true, icon = TvIcon.Backup)
+                                    TvButton("Restaurar backup", onClick = { backupMessage = ""; importSettingsBackup.launch(arrayOf("application/json", "text/*")) }, compact = true, icon = TvIcon.Refresh)
+                                }
+                                if (backupMessage.isNotBlank()) Text(backupMessage, color = if (backupMessage.contains("não foi") || backupMessage.contains("não é")) Color(0xFFE58B78) else Copper2, fontSize = 10.sp)
                             }
                         }
                         }
@@ -1028,36 +1149,42 @@ private fun TvAction(text: String, onClick: () -> Unit, modifier: Modifier = Mod
 }
 
 @Composable
-private fun TvSettingsNavItem(text: String, selected: Boolean, onClick: () -> Unit) {
+private fun TvSettingsNavItem(icon: TvIcon, text: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(44.dp)
-            .tvClickable(RoundedCornerShape(14.dp), focusedScale = 1.02f, ringWidth = 2.dp, onClick = onClick)
+        Modifier.fillMaxWidth().height(30.dp)
+            .tvClickable(RoundedCornerShape(11.dp), focusedScale = 1.015f, ringWidth = 2.dp, onClick = onClick)
             .background(if (selected) PanelHi else Color.Transparent)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        TvIconView(icon, if (selected) Copper2 else Muted, 13.dp)
         Text(
-            text, color = if (selected) TextPrimary else Muted, fontSize = 14.sp,
+            text, color = if (selected) TextPrimary else Muted, fontSize = 9.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 7.dp),
         )
     }
 }
 
 @Composable
-private fun ConnectionSection(number: String, title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun ConnectionSection(number: String, title: String, icon: TvIcon? = null, content: @Composable ColumnScope.() -> Unit) {
     androidx.compose.material3.Surface(
-        color = Panel, shape = RoundedCornerShape(20.dp),
+        color = Panel, shape = RoundedCornerShape(16.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.border),
     ) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(34.dp).clip(RoundedCornerShape(17.dp)).background(Copper.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
-                    Text(number, color = Copper2, style = MaterialTheme.typography.titleSmall)
+        Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                when {
+                    number.isNotBlank() -> Box(Modifier.size(25.dp).clip(CircleShape).background(Copper.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+                        Text(number, color = Copper2, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    icon != null -> TvIconView(icon, Copper2, 17.dp)
                 }
-                Text(title, color = TextPrimary, style = MaterialTheme.typography.titleLarge)
+                Text(title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            content()
+            androidx.compose.material3.ProvideTextStyle(androidx.compose.material3.MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 14.sp)) {
+                content()
+            }
         }
     }
 }

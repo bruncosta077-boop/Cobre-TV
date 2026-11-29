@@ -1,12 +1,12 @@
 # Cobre TV
 
-O código do Cobre é proprietário e está disponível publicamente para inspeção. Consulte o [aviso de licença](LICENSE); componentes de terceiros mantêm suas próprias licenças.
+O código do Cobre é proprietário e está disponível publicamente para inspeção. Consulte o [aviso de licença](LICENSE) e o resumo das [licenças de terceiros](THIRD-PARTY-LICENSES.md).
 
 ![Banner do Cobre TV](app/src/main/res/drawable/banner.png)
 
-Aplicativo em **protótipo — versão 0.16.0-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um único endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. Não é preciso digitar portas: o app completa `8080` para o Server e `8787` para o Desktop quando o endereço é informado sem porta. Com aprovação no Desktop, reproduz áudio diretamente pela rede local ou Tailscale, mantém o player em serviço de mídia Android e informa presença, métricas agregadas e a faixa atual ao Cobre Server. A biblioteca tem cache persistente, Favoritos locais, busca por álbum/artista/faixa/gênero, ordenação, navegação por décadas e sugestão diária de álbum. O Cobre Replay resume reproduções registradas localmente nesta TV. Durante a reprodução, o modo ambiente opcional movimenta devagar a capa após um período sem interação. O player em tela cheia inclui capa ou vinil, letras opcionais e checador de áudio compacto.
+Aplicativo em **protótipo — versão 0.17.0-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. O áudio aprovado segue diretamente do Desktop à TV; o Server coordena conta, presença e consentimento. A biblioteca inclui cache persistente, Favoritos, busca, filtros, ordenação, navegação por décadas e Álbum do dia. O player tem fila, letras opcionais, modo vinil, checador de áudio e um fundo opcional com a cor da capa. Preferências compactas podem ser exportadas e restauradas por arquivo, sem incluir credenciais. O modo ambiente foi simplificado com arte menor e movimento suave.
 
-**[Baixar Cobre TV 0.16.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.16.0-rc.1/Cobre-TV-0.16.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.16.0-rc.1)
+**[Baixar Cobre TV 0.17.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.17.0-rc.1/Cobre-TV-0.17.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.17.0-rc.1)
 
 ## O que existe hoje
 
@@ -21,6 +21,8 @@ Aplicativo em **protótipo — versão 0.16.0-rc.1** para Android TV e Google TV
 - Perfil dedicado da banda com biografia, outros álbuns locais e faixas; tela de reprodução com busca de letras LRCLIB, modo vinil animado e controles acessíveis.
 - Configuração do Server, Desktop e tema fica na engrenagem; a tela principal mantém só biblioteca e reprodução. Endereços digitados sem porta recebem automaticamente a porta do serviço.
 - Configuração do Server e Desktop por HTTPS, IP privado na rede local ou Tailscale IPv4/MagicDNS; HTTP para endereços públicos é bloqueado.
+- Preferências ficam salvas na TV. O backup JSON inclui tema, efeitos, reprodução, letras, endereços e favoritos; tokens e sessões não saem do Android Keystore.
+- Cache de capas em memória de 24 MB e em disco até 96 MB por 30 dias. As capas são reduzidas para até 700 px e lidas fora da thread da interface; grades usam listas preguiçosas e chaves estáveis.
 - Pareamento Cobre ID: solicita código curto à API, apresenta-o na TV, aguarda aprovação autenticada em outro Cobre e resgata uma única sessão.
 - Lista os Desktops registrados na conta, permite informar o endereço local e solicita escopos de biblioteca, streaming e controle. O Desktop precisa aprovar a TV.
 - Tokens de sessão e concessão ficam cifrados com uma chave vinculada ao Android Keystore; as concessões curtas são renovadas durante o uso.
@@ -30,12 +32,11 @@ Aplicativo em **protótipo — versão 0.16.0-rc.1** para Android TV e Google TV
 
 ## Estado desta versão
 
-- A versão 0.14.0-rc.1 adiciona Cobre Replay local e filtro de gênero; testes, lint e APK passaram. [Baixar APK 0.14.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.14.0-rc.1/Cobre-TV-0.14.0-rc.1.apk). A Mi TV do usuário continua na 0.12.0-rc.1 para ele conferir.
-- A versão 0.10.0-rc.1 da fila foi instalada na Mi TV e a ação de mover faixa foi conferida pelo D-pad. A versão 0.11.0-rc.1 adiciona controle de letras ao player.
-- A saída usa o caminho padrão do Media3/Android. O VU foi retirado desta versão porque sua análise PCM interferia no áudio; equalizador paramétrico e ReplayGain também seguem pendentes de integração DSP real.
-- O layout novo inclui cache de capas em memória e decodificação reduzida, player fixo, telas de artistas/álbuns e player em tela cheia com capa ou vinil, letras quando disponíveis e dados de qualidade recebidos do Desktop.
-- O acesso por Tailscale depende do cliente VPN conectado na TV e no Desktop. Pareamento QR, biblioteca e reprodução já foram validados em versões anteriores; ainda falta validar remotamente nesta versão e continuar testes de retomada após troca de rede.
-- O APK do GitHub é um pacote de depuração/RC, não uma distribuição final assinada. A atualização dentro do app ainda depende de uma assinatura persistente e release assinada.
+- 0.17.0-rc.1 compacta e organiza Preferências, melhora busca e páginas principais, redesenha o modo ambiente, adiciona fundo dinâmico opcional e backup/restore JSON. O app foi instalado na Mi TV; testes unitários, lint e montagem passaram.
+- O estado “tocando agora” da TV aparece na conta Cobre ID. O Cobre Connect ainda não aceita controles do Mobile/Desktop nem transfere uma sessão de reprodução para a TV.
+- O backup é um arquivo escolhido pelo usuário. Ainda não há sincronização de configurações com o Cobre Server; senhas, tokens e sessões nunca são incluídos.
+- A TV continua usando a saída de áudio padrão do Media3/Android. VU, equalizador paramétrico e ReplayGain precisam de integração DSP real antes de serem anunciados como funções disponíveis.
+- A compilação atual é APK debug/RC, não um pacote final assinado. A instalação pelo Android exige confirmação do usuário.
 ## Compilar
 
 Requer JDK 17 e Android SDK com plataforma 34. No Windows:
@@ -44,7 +45,7 @@ Requer JDK 17 e Android SDK com plataforma 34. No Windows:
 .\gradlew.bat :app:assembleDebug
 ```
 
-O APK de depuração aparece em `app/build/outputs/apk/debug/app-debug.apk`. Esse APK não é uma release assinada para distribuição. A conexão remota requer Tailscale instalado e conectado na TV e no computador; ainda não existe relay fora dessa VPN.
+O APK de depuração aparece em `app/build/outputs/apk/debug/app-debug.apk`. Esse APK não é uma release assinada para distribuição. A conexão fora de casa requer Tailscale instalado e conectado na TV e no computador; ainda não existe relay fora dessa VPN.
 
 ## Versões e créditos
 

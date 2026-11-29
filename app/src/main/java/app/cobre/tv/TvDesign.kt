@@ -93,7 +93,7 @@ internal fun Modifier.tvClickable(
 // Ícones desenhados em Canvas (não dependem de fonte nem de biblioteca de ícones).
 // ---------------------------------------------------------------------------------------------
 internal enum class TvIcon {
-    Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Replay, Settings, NowPlaying, Lyrics, SignalPath, Back, Refresh, Vinyl,
+    Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Replay, Settings, NowPlaying, Lyrics, SignalPath, Back, Refresh, Vinyl, Palette, Computer, Info, Close, Backup,
 }
 
 @Composable
@@ -249,6 +249,39 @@ internal fun DrawScope.drawTvIcon(icon: TvIcon, tint: Color) {
             ring(tint, s, 12f, 12f, 4.4f, 1.5f)
             disc(tint, s, 12f, 12f, 1.3f)
         }
+        TvIcon.Palette -> {
+            strokePath(tint, s, 1.8f) { u ->
+                moveTo(12f * u, 3f * u)
+                cubicTo(6f * u, 3f * u, 3f * u, 7f * u, 3f * u, 12f * u)
+                cubicTo(3f * u, 17f * u, 7f * u, 21f * u, 12f * u, 21f * u)
+                cubicTo(14f * u, 21f * u, 14f * u, 18f * u, 13f * u, 16f * u)
+                cubicTo(12f * u, 14f * u, 14f * u, 13f * u, 16f * u, 13f * u)
+                cubicTo(19f * u, 13f * u, 21f * u, 12f * u, 21f * u, 10f * u)
+                cubicTo(21f * u, 6f * u, 17f * u, 3f * u, 12f * u, 3f * u)
+                close()
+            }
+            listOf(7f to 9f, 11f to 6.5f, 16f to 8.5f).forEach { (x, y) -> drawCircle(tint, radius = 0.8f * s, center = Offset(x * s, y * s)) }
+        }
+        TvIcon.Computer -> {
+            drawRoundRect(tint, topLeft = Offset(3f * s, 4f * s), size = Size(18f * s, 12f * s), cornerRadius = CornerRadius(1.5f * s), style = Stroke(width = 1.8f * s))
+            line(tint, s, 12f, 16.5f, 12f, 19f, 1.8f)
+            line(tint, s, 8f, 20f, 16f, 20f, 1.8f)
+        }
+        TvIcon.Info -> {
+            ring(tint, s, 12f, 12f, 9f, 1.8f)
+            drawCircle(tint, radius = 1f * s, center = Offset(12f * s, 8f * s))
+            line(tint, s, 12f, 11f, 12f, 16.5f, 1.8f)
+        }
+        TvIcon.Close -> {
+            line(tint, s, 6f, 6f, 18f, 18f, 2f)
+            line(tint, s, 18f, 6f, 6f, 18f, 2f)
+        }
+        TvIcon.Backup -> {
+            drawRoundRect(tint, Offset(4f * s, 9f * s), Size(16f * s, 11f * s), CornerRadius(2f * s), style = Stroke(width = 1.8f * s))
+            line(tint, s, 12f, 16f, 12f, 4f, 1.8f)
+            line(tint, s, 8.5f, 7.5f, 12f, 4f, 1.8f)
+            line(tint, s, 15.5f, 7.5f, 12f, 4f, 1.8f)
+        }
     }
 }
 
@@ -311,28 +344,30 @@ internal fun TvButton(
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
     compact: Boolean = false,
+    active: Boolean = false,
 ) {
     val foreground = when {
         primary -> OnAccent
+        active -> Copper2
         compact -> Muted
         else -> TextPrimary
     }
     Row(
         modifier
-            .height(if (compact) 30.dp else 38.dp)
+            .height(if (compact) 27.dp else 34.dp)
             .alpha(if (enabled) 1f else .45f)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .tvClickable(RoundedCornerShape(50), enabled, if (compact) 1.02f else 1.05f, onClick = onClick)
-            .background(if (primary) Copper else if (compact) Color.Transparent else PanelHi)
-            .padding(horizontal = if (compact) 9.dp else 14.dp),
+            .background(if (primary) Copper else if (active) Copper.copy(alpha = .12f) else if (compact) Color.Transparent else PanelHi)
+            .padding(horizontal = if (compact) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            TvIconView(icon, foreground, if (compact) 15.dp else 18.dp)
-            Spacer(Modifier.width(if (compact) 5.dp else 8.dp))
+            TvIconView(icon, foreground, if (compact) 13.dp else 16.dp)
+            Spacer(Modifier.width(if (compact) 4.dp else 6.dp))
         }
-        Text(text, color = foreground, fontSize = if (compact) 12.sp else 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = foreground, fontSize = if (compact) 10.sp else 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

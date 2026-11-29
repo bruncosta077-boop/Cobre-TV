@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -282,7 +283,7 @@ internal fun TvAlbumsScreen(
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(headerTitle, color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(headerTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "${plural(visibleAlbums.size, "álbum", "álbuns")} · ${plural(visibleAlbums.sumOf { it.tracks.size }, "faixa", "faixas")}",
                     color = Muted, fontSize = 13.sp,
@@ -292,9 +293,10 @@ internal fun TvAlbumsScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Álbum, artista ou faixa") },
+                    placeholder = { Text("Buscar…", fontSize = 10.sp) },
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, lineHeight = 14.sp),
                     singleLine = true,
-                    modifier = Modifier.width(270.dp).focusRequester(searchFocus),
+                    modifier = Modifier.width(160.dp).heightIn(max = 48.dp).focusRequester(searchFocus),
                 )
             }
             if (showActions) {
@@ -407,7 +409,7 @@ internal fun TvArtistsScreen(
 ) {
     Column(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-            Text("Artistas", color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text("Artistas", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(plural(artists.size, "artista", "artistas"), color = Muted, fontSize = 13.sp)
         }
         LazyVerticalGrid(
@@ -446,7 +448,7 @@ internal fun TvReplayScreen(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Cobre Replay", color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("Cobre Replay", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text("Seu ano em música · dados guardados somente nesta TV", color = Muted, fontSize = 13.sp)
             }
             TvButton("‹  Ano anterior", onClick = { onYearChange(year - 1) }, enabled = year > 2020)
@@ -459,8 +461,8 @@ internal fun TvReplayScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TvIconView(TvIcon.Replay, Copper2, 32.dp)
-                    Text("Seu Replay começa agora", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                    Text("As faixas ouvidas por pelo menos 30 segundos aparecem aqui.", color = Muted, fontSize = 15.sp)
+                    Text("Seu Replay começa agora", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("As faixas ouvidas por pelo menos 30 segundos aparecem aqui.", color = Muted, fontSize = 13.sp)
                     Text("O Cobre não importa histórico anterior a esta versão.", color = Muted, fontSize = 12.sp)
                 }
             }
@@ -486,7 +488,7 @@ private fun ReplayStat(label: String, value: String, modifier: Modifier = Modifi
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         TvLabel(label, color = Muted)
-        Text(value, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -531,7 +533,7 @@ internal fun TvEmptyLibrary(
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Image(painterResource(R.mipmap.ic_launcher), "Cobre", Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)))
         Spacer(Modifier.height(18.dp))
-        Text("Sua música, direto do computador", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text("Sua música, direto do computador", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         Text(
             if (busy) "Carregando…" else message,
@@ -593,15 +595,15 @@ internal fun TvAlbumDetailScreen(
     RequestFocusOnShow(playFocus, album.id)
     val year = albumYear(album)
     val totalSeconds = remember(album.id) { album.tracks.sumOf { it.durationSeconds } }
-    Row(modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-        Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Column(Modifier.width(220.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             TvCover(
                 album.coverTrackId, album.title, origin, token, repository, RoundedCornerShape(20.dp),
-                Modifier.size(180.dp).border(1.dp, Hairline, RoundedCornerShape(20.dp)),
+                Modifier.size(150.dp).border(1.dp, Hairline, RoundedCornerShape(18.dp)),
             )
             Spacer(Modifier.height(2.dp))
-            Text(album.title, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(album.artist, color = Copper2, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(album.title, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(album.artist, color = Copper2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(year?.toString(), plural(album.tracks.size, "faixa", "faixas"), formatAlbumLength(totalSeconds)).joinToString(" · "),
                 color = Muted, fontSize = 12.sp, maxLines = 2,
@@ -651,16 +653,16 @@ internal fun TvArtistScreen(
     val tracks = remember(albums) {
         albums.flatMap { album -> album.tracks.mapIndexed { index, track -> Triple(album, index, track) } }.take(50)
     }
-    Row(modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-        Column(Modifier.width(250.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Column(Modifier.width(220.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val first = albums.firstOrNull()
             if (first != null) {
                 TvCover(
                     first.coverTrackId, artist, origin, token, repository, CircleShape,
-                    Modifier.size(140.dp).border(1.dp, Hairline, CircleShape),
+                    Modifier.size(120.dp).border(1.dp, Hairline, CircleShape),
                 )
             }
-            Text(artist.ifBlank { "Artista desconhecido" }, color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(artist.ifBlank { "Artista desconhecido" }, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 "${plural(albums.size, "álbum", "álbuns")} · ${plural(trackCount, "faixa", "faixas")}",
                 color = Copper2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -815,6 +817,8 @@ internal fun TvNowPlayingScreen(
     title: String,
     artist: String,
     album: String,
+    accent: Color,
+    albumBackdropEnabled: Boolean,
     year: Int?,
     quality: String,
     cover: Bitmap?,
@@ -850,8 +854,12 @@ internal fun TvNowPlayingScreen(
     val image = remember(cover) { cover?.asImageBitmap() }
     val coverShape = RoundedCornerShape(22.dp)
 
-    Box(modifier.fillMaxSize().background(Bg)) {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Copper.copy(alpha = .30f), Bg), startY = 0f, endY = 1000f)))
+    val playerBackground = if (albumBackdropEnabled) {
+        Brush.radialGradient(listOf(accent.copy(alpha = .22f), Bg), radius = 1250f)
+    } else {
+        Brush.verticalGradient(listOf(Copper.copy(alpha = .07f), Bg), startY = 0f, endY = 1000f)
+    }
+    Box(modifier.fillMaxSize().background(playerBackground)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 22.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TvIconButton(TvIcon.Back, "Voltar à biblioteca", onBack, size = 40.dp, iconSize = 20.dp)
@@ -883,12 +891,12 @@ internal fun TvNowPlayingScreen(
                         TvPlayerVisual.Vinyl -> TvVinylRecord(cover, playing, coverSize)
                         TvPlayerVisual.Cover -> Box(coverSize.clip(coverShape).background(Panel).border(1.dp, Hairline, coverShape), contentAlignment = Alignment.Center) {
                         if (image != null) Image(image, "Capa de $album", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        else Text("Cobre", color = Copper2, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        else Text("Cobre", color = Copper2, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
                 Column(Modifier.weight(if (showLyrics) 1.2f else 1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                    Text(title.ifBlank { "Nada tocando" }, color = TextPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 40.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(title.ifBlank { "Nada tocando" }, color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(artist.ifBlank { null }, (album + (year?.let { " · $it" } ?: "")).ifBlank { null }).joinToString(" · "),
                         color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
@@ -944,13 +952,13 @@ internal fun TvQueueScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TvIconButton(TvIcon.Back, "Voltar ao player", onBack, size = 44.dp)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text("Fila de reprodução", color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("Fila de reprodução", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text("${items.size} faixas · escolha uma faixa ou reorganize o que vem a seguir", color = Muted, fontSize = 14.sp)
             }
         }
         if (items.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("A fila está vazia", color = Muted, fontSize = 22.sp)
+                Text("A fila está vazia", color = Muted, fontSize = 16.sp)
             }
         } else {
             LazyColumn(
@@ -1056,36 +1064,38 @@ internal fun TvVinylRecord(cover: Bitmap?, playing: Boolean, modifier: Modifier 
 }
 
 @Composable
-internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?) {
+internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?, accent: Color, albumBackdropEnabled: Boolean) {
     val transition = rememberInfiniteTransition(label = "ambient-artwork")
     val horizontal by transition.animateFloat(
-        initialValue = -46f, targetValue = 46f,
+        initialValue = -20f, targetValue = 20f,
         animationSpec = infiniteRepeatable(tween(32_000, easing = LinearEasing), RepeatMode.Reverse),
         label = "ambient-x",
     )
     val vertical by transition.animateFloat(
-        initialValue = 24f, targetValue = -24f,
+        initialValue = 14f, targetValue = -14f,
         animationSpec = infiniteRepeatable(tween(27_000, easing = LinearEasing), RepeatMode.Reverse),
         label = "ambient-y",
     )
     val image = remember(cover) { cover?.asImageBitmap() }
-    Box(Modifier.fillMaxSize().background(Bg), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Copper.copy(alpha = .15f), Bg))))
+    val ambientBackground = if (albumBackdropEnabled) {
+        Brush.radialGradient(listOf(accent.copy(alpha = .18f), Bg), radius = 1050f)
+    } else {
+        Brush.radialGradient(listOf(Copper.copy(alpha = .06f), Bg), radius = 900f)
+    }
+    Box(Modifier.fillMaxSize().background(ambientBackground), contentAlignment = Alignment.Center) {
         if (image != null) {
             Image(
                 image, "Capa em modo ambiente",
-                Modifier.size(480.dp).graphicsLayer { translationX = horizontal; translationY = vertical; scaleX = 1.04f; scaleY = 1.04f }
-                    .clip(RoundedCornerShape(28.dp)),
+                Modifier.size(300.dp).graphicsLayer { translationX = horizontal; translationY = vertical; scaleX = 1.025f; scaleY = 1.025f }
+                    .clip(RoundedCornerShape(20.dp)),
                 contentScale = ContentScale.Crop,
             )
         } else {
-            Image(painterResource(R.mipmap.ic_launcher), "Cobre", Modifier.size(180.dp).graphicsLayer { translationX = horizontal; translationY = vertical })
+            Image(painterResource(R.mipmap.ic_launcher), "Cobre", Modifier.size(100.dp).graphicsLayer { translationX = horizontal; translationY = vertical })
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 42.dp, bottom = 32.dp)) {
-            TvLabel("COBRE · MODO AMBIENTE", color = Copper2)
-            Text(title.ifBlank { "Cobre" }, color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (artist.isNotBlank()) Text(artist, color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 20.dp)) {
+            Text(title.ifBlank { "Cobre" }, color = TextPrimary.copy(alpha = .86f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (artist.isNotBlank()) Text(artist, color = Muted.copy(alpha = .78f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text("Pressione qualquer botão para voltar", color = Muted.copy(alpha = .72f), fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 42.dp, bottom = 38.dp))
     }
 }
