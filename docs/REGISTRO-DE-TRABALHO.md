@@ -1,10 +1,19 @@
+## 2026-11-29 — Cobre TV 0.11.0-rc.1: player adapta-se às letras
+
+- A tela de reprodução agora esconde o painel automaticamente quando não existe letra ou a busca está desligada. Quando há letra, o usuário alterna sua exibição por um botão acessível pelo controle.
+- Sem o painel de letras, a área da capa/vinil aumenta, eliminando o espaço sem conteúdo e mantendo o foco nas informações essenciais.
+- Favoritos de álbuns agora têm estrela no detalhe e uma seção dedicada na navegação; são salvos localmente no aparelho.
+- Adicionei o checador de áudio dentro do player: estado real do Media3, codec/qualidade recebido do Desktop, saídas disponíveis listadas pelo Android, volume do sistema e métricas recentes do stream.
+- Incluí bip opcional de teste pela saída de mídia; a reprodução é pausada por menos de um segundo e retomada depois. O painel deixa claro que o Android não informa a rota selecionada nem o formato negociado com receiver/passthrough.
+- Capas passam a usar cache em memória e persistente de 96 MB com validade de 30 dias; nomes de arquivos são hashes e nenhum token/endereço é armazenado junto às imagens.
+- O sink padrão Media3 foi mantido. Testes unitários, lint e APK passaram localmente. Esta compilação final não foi instalada na TV a pedido do usuário; a anterior abriu normalmente e não era necessário repetir o teste físico.
 ## Próximas melhorias anotadas
 
-- **Player da TV:** oferecer modos de visualização e um controle explícito para exibir/ocultar letras. Quando não houver letra, recolher o painel automaticamente e dar mais espaço à capa/vinil e aos dados da faixa, sem deixar uma área vazia. Manter isso acessível no player sem poluir os controles principais.
+- **Player da TV:** modos de visualização adicionais; ocultação de letras e ajuste automático de espaço já implementados nesta versão.
 - **Visuais de reprodução:** modo ambiente/protetor de tela com capa em movimento lento; vinil como alternativa; VU/espectro somente quando a captura for confiável e não interferir no áudio.
 - **Navegação da biblioteca:** Máquina do Tempo por década, busca/ordenação/favoritos, gêneros, playlists, mais ouvidos e sugestões.
 - **Contexto musical:** créditos de músicos/produtores e informações da banda/álbum carregadas sem bloquear a reprodução.
-- **Áudio:** mostrar caminho do sinal e formato/saída reais; equalizador paramétrico, ReplayGain e lado A/B apenas com processamento e dados efetivos. Preservar primeiro a saída padrão estável.
+- **Áudio:** o checador agora reúne formato do arquivo, saídas listadas pelo Android, estado do player e métricas do stream, com bip de teste. Rota HDMI efetivamente selecionada e formato negociado não são expostos pelo Android; equalizador paramétrico, ReplayGain e lado A/B exigem integração real. Preservar a saída padrão estável.
 - **Experiência conectada:** controle da TV pelo Mobile, Jam/fila colaborativa e Cobre Replay anual, priorizados depois da estabilidade básica da fila e da conexão.
 ## 2026-11-29 — Cobre TV 0.10.0-rc.1: fila de reprodução
 
@@ -145,6 +154,3 @@
 - Validar pareamento, descoberta local, autorização, capas, reprodução e reconexão Tailscale em Android TV/Google TV físico.
 - Tratar mudança/perda de rede durante reprodução e permitir retomada do stream.
 - Definir assinatura estável e distribuição para Android TV depois de confirmar atualização e reinstalação em dispositivo físico.
-
-
-

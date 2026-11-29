@@ -1,3 +1,14 @@
+## 0.11.0-rc.1 — player, diagnóstico de áudio e cache de capas
+
+- O player oculta automaticamente o painel quando a faixa não tem letra ou a busca está desativada.
+- Quando há letra, um botão no topo permite mostrar/ocultar sem sair da tela.
+- Ao ocultar as letras, a capa/vinil cresce e usa melhor a largura disponível.
+- Favoritos de álbuns: marque/desmarque pela página do álbum; a seção Favoritos fica na navegação e permanece salva no aparelho.
+- Checador de áudio acessível no player: reúne estado da faixa, codec/qualidade vindo do Desktop, saídas listadas pelo Android, volume do sistema e taxa/latência recente do stream.
+- Bip de teste opcional na saída de mídia; pausa e retoma a música automaticamente. O diagnóstico diferencia reprodução, buffer e problemas prováveis de rede sem afirmar passthrough/rota ativa que o Android não expõe.
+- Cache persistente de capas até 96 MB, com validade de 30 dias, além do cache em memória para reaberturas mais rápidas.
+- O diagnóstico não afirma qualidade/passthrough HDMI que o Android não expõe; codec e resolução exibidos são os dados do arquivo recebido do Desktop.
+- A reprodução continua usando o sink padrão de áudio; nenhuma alteração foi feita no caminho sonoro.
 ## 0.10.0-rc.1 — fila visível e controlável na TV
 
 - O player em tela cheia agora abre a fila completa pelo botão dedicado.
@@ -143,5 +154,3 @@
 ### Limites conhecidos
 
 Esta versão ainda usa `FakeMusicSource`, não adiciona mídia ao ExoPlayer e não implementa Cobre ID, streaming, biblioteca real, fila nem reprodução funcional.
-
-

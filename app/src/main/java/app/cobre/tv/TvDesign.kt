@@ -93,7 +93,7 @@ internal fun Modifier.tvClickable(
 // Ícones desenhados em Canvas (não dependem de fonte nem de biblioteca de ícones).
 // ---------------------------------------------------------------------------------------------
 internal enum class TvIcon {
-    Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Settings, NowPlaying, Back, Refresh, Vinyl,
+    Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Settings, NowPlaying, Lyrics, SignalPath, Back, Refresh, Vinyl,
 }
 
 @Composable
@@ -183,6 +183,14 @@ internal fun DrawScope.drawTvIcon(icon: TvIcon, tint: Color) {
                 cubicTo(5f * u, 14.2f * u, 19f * u, 14.2f * u, 19f * u, 20f * u)
             }
         }
+        TvIcon.Star -> {
+            val path = Path()
+            val points = listOf(12f to 2.5f, 14.8f to 8.3f, 21.2f to 9.2f, 16.6f to 13.7f, 17.7f to 20.3f, 12f to 17.2f, 6.3f to 20.3f, 7.4f to 13.7f, 2.8f to 9.2f, 9.2f to 8.3f)
+            path.moveTo(points.first().first * s, points.first().second * s)
+            points.drop(1).forEach { path.lineTo(it.first * s, it.second * s) }
+            path.close()
+            drawPath(path, tint, style = Stroke(width = 1.8f * s, join = StrokeJoin.Round))
+        }
         TvIcon.Settings -> {
             ring(tint, s, 12f, 12f, 3.1f, 1.9f)
             ring(tint, s, 12f, 12f, 6.6f, 1.9f)
@@ -199,6 +207,21 @@ internal fun DrawScope.drawTvIcon(icon: TvIcon, tint: Color) {
             bar(tint, s, 4.5f, 10f, 3.2f, 9f, 1.4f)
             bar(tint, s, 10.4f, 4.5f, 3.2f, 14.5f, 1.4f)
             bar(tint, s, 16.3f, 8f, 3.2f, 11f, 1.4f)
+        }
+        TvIcon.Lyrics -> {
+            line(tint, s, 4f, 6f, 15f, 6f, 1.8f)
+            line(tint, s, 4f, 10f, 12f, 10f, 1.8f)
+            line(tint, s, 4f, 14f, 10f, 14f, 1.8f)
+            line(tint, s, 17f, 5f, 17f, 16f, 1.8f)
+            ring(tint, s, 15.2f, 17f, 2f, 1.6f)
+        }
+        TvIcon.SignalPath -> {
+            line(tint, s, 2.5f, 12f, 6f, 12f, 2f)
+            line(tint, s, 6f, 12f, 8.5f, 7f, 2f)
+            line(tint, s, 8.5f, 7f, 12f, 17f, 2f)
+            line(tint, s, 12f, 17f, 15.5f, 9f, 2f)
+            line(tint, s, 15.5f, 9f, 18f, 12f, 2f)
+            line(tint, s, 18f, 12f, 21.5f, 12f, 2f)
         }
         TvIcon.Back -> {
             strokePath(tint, s, 2.3f) { u ->

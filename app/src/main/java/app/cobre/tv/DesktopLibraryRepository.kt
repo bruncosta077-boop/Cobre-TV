@@ -3,6 +3,7 @@ package app.cobre.tv
 import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -50,7 +51,8 @@ data class DesktopAlbum(val id: String, val title: String, val artist: String, v
 }
 
 /** Loads metadata and stream URLs directly from a paired Desktop. The Cobre Server never carries audio. */
-class DesktopLibraryRepository {
+class DesktopLibraryRepository(context: Context) {
+    private val coverCacheDir = java.io.File(context.applicationContext.cacheDir, "cobre-tv-covers").apply { mkdirs() }
     suspend fun load(origin: String, grantToken: String): List<DesktopAlbum> = withContext(Dispatchers.IO) {
         require(grantToken.isNotBlank()) { "Autorize esta TV no Cobre Desktop antes de carregar a biblioteca." }
         val base = normalizeOrigin(origin)
@@ -136,6 +138,16 @@ class DesktopLibraryRepository {
     suspend fun loadCover(origin: String, trackId: Int, grantToken: String): Bitmap? = withContext(Dispatchers.IO) {
         val cacheKey = "${origin.trim().trimEnd('/')}|$trackId"
         coverCache.get(cacheKey)?.let { return@withContext it }
+        val diskFile = coverFile(cacheKey)
+        if (diskFile.isFile && System.currentTimeMillis() - diskFile.lastModified() < COVER_CACHE_TTL_MS) {
+            val cached = runCatching { decodeScaled(diskFile.readBytes()) }.getOrNull()
+            if (cached != null) {
+                diskFile.setLastModified(System.currentTimeMillis())
+                coverCache.put(cacheKey, cached)
+                return@withContext cached
+            }
+            diskFile.delete()
+        }
         val endpoint = Uri.parse(normalizeOrigin(origin)).buildUpon().appendPath("v1").appendPath("tracks")
             .appendPath(trackId.toString()).appendPath("cover").build()
         val connection = (URL(endpoint.toString()).openConnection() as HttpURLConnection).apply {
@@ -161,7 +173,10 @@ class DesktopLibraryRepository {
                 }
                 output.toByteArray()
             }
-            decodeScaled(bytes)?.also { coverCache.put(cacheKey, it) }
+            decodeScaled(bytes)?.also { bitmap ->
+                coverCache.put(cacheKey, bitmap)
+                saveCover(diskFile, bitmap)
+            }
         } catch (_: Exception) { null } finally { connection.disconnect() }
     }
 
@@ -180,11 +195,41 @@ class DesktopLibraryRepository {
         return TvNetworkEndpoint.normalize(raw, "Cobre Desktop")
     }
 
+    private fun coverFile(key: String): java.io.File {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        return java.io.File(coverCacheDir, "$digest.jpg")
+    }
+
+    private fun saveCover(file: java.io.File, bitmap: Bitmap) {
+        runCatching {
+            val temp = java.io.File(coverCacheDir, "${file.name}.tmp")
+            temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            if (!temp.renameTo(file)) temp.delete()
+            trimDiskCoverCache()
+        }
+    }
+
+    private fun trimDiskCoverCache() {
+        val files = coverCacheDir.listFiles()?.filter { it.isFile && it.extension == "jpg" }.orEmpty()
+        val now = System.currentTimeMillis()
+        files.filter { now - it.lastModified() > COVER_CACHE_TTL_MS }.forEach { it.delete() }
+        var total = coverCacheDir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        if (total <= COVER_CACHE_MAX_BYTES) return
+        for (oldest in coverCacheDir.listFiles()?.filter { it.isFile && it.extension == "jpg" }?.sortedBy { it.lastModified() }.orEmpty()) {
+            total -= oldest.length()
+            oldest.delete()
+            if (total <= COVER_CACHE_MAX_BYTES) break
+        }
+    }
+
     companion object {
         private const val MAX_CATALOG_BYTES = 8 * 1024 * 1024
         private const val MAX_COVER_BYTES = 1024 * 1024
         private const val MAX_COVER_PIXELS = 700
         private const val COVER_CACHE_BYTES = 24 * 1024 * 1024
+        private const val COVER_CACHE_MAX_BYTES = 96L * 1024 * 1024
+        private const val COVER_CACHE_TTL_MS = 30L * 24 * 60 * 60 * 1000
 
         /** Cache em memória compartilhado: evita baixar/decodificar a mesma capa a cada rolagem da grade. */
         private val coverCache = object : android.util.LruCache<String, Bitmap>(COVER_CACHE_BYTES) {

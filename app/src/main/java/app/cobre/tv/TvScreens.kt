@@ -78,7 +78,7 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-internal enum class TvSection { Albums, Artists }
+internal enum class TvSection { Albums, Artists, Favorites }
 
 internal data class TvQueueEntry(val title: String, val artist: String, val album: String, val isCurrent: Boolean)
 
@@ -120,6 +120,7 @@ internal fun TvSidebar(
         TvLabel("BIBLIOTECA", Modifier.padding(start = 10.dp, bottom = 4.dp), Muted)
         SidebarItem(TvIcon.Albums, "Álbuns", section == TvSection.Albums) { onSection(TvSection.Albums) }
         SidebarItem(TvIcon.Artists, "Artistas", section == TvSection.Artists) { onSection(TvSection.Artists) }
+        SidebarItem(TvIcon.Star, "Favoritos", section == TvSection.Favorites) { onSection(TvSection.Favorites) }
         if (hasPlayer) {
             Spacer(Modifier.height(14.dp))
             TvLabel("AGORA", Modifier.padding(start = 10.dp, bottom = 4.dp), Muted)
@@ -227,20 +228,25 @@ internal fun TvAlbumsScreen(
     onOpen: (DesktopAlbum) -> Unit,
     onShuffleAll: () -> Unit,
     onRefresh: () -> Unit,
+    headerTitle: String = "Álbuns",
+    emptyMessage: String = "Nenhum álbum nesta lista.",
+    showActions: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Álbuns", color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(headerTitle, color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "${plural(albums.size, "álbum", "álbuns")} · ${plural(albums.sumOf { it.tracks.size }, "faixa", "faixas")}",
                     color = Muted, fontSize = 13.sp,
                 )
             }
-            TvButton("Aleatório", onShuffleAll, icon = TvIcon.Shuffle, enabled = albums.isNotEmpty() && !busy)
-            Spacer(Modifier.width(10.dp))
-            TvIconButton(TvIcon.Refresh, "Atualizar biblioteca", onRefresh, enabled = canRefresh && !busy)
+            if (showActions) {
+                TvButton("Aleatório", onShuffleAll, icon = TvIcon.Shuffle, enabled = albums.isNotEmpty() && !busy)
+                Spacer(Modifier.width(10.dp))
+                TvIconButton(TvIcon.Refresh, "Atualizar biblioteca", onRefresh, enabled = canRefresh && !busy)
+            }
         }
         if (statusMessage != null) {
             Text(
@@ -248,7 +254,11 @@ internal fun TvAlbumsScreen(
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, top = 4.dp),
             )
         }
-        LazyVerticalGrid(
+        if (albums.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(emptyMessage, color = Muted, fontSize = 16.sp)
+            }
+        } else LazyVerticalGrid(
             columns = GridCells.Adaptive(136.dp),
             state = gridState,
             contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 18.dp, bottom = 28.dp),
@@ -380,6 +390,8 @@ internal fun TvAlbumDetailScreen(
     onShuffle: () -> Unit,
     onPlayTrack: (Int) -> Unit,
     onArtist: () -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val playFocus = remember { FocusRequester() }
@@ -387,7 +399,7 @@ internal fun TvAlbumDetailScreen(
     val year = albumYear(album)
     val totalSeconds = remember(album.id) { album.tracks.sumOf { it.durationSeconds } }
     Row(modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-        Column(Modifier.width(220.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TvCover(
                 album.coverTrackId, album.title, origin, token, repository, RoundedCornerShape(20.dp),
                 Modifier.size(180.dp).border(1.dp, Hairline, RoundedCornerShape(20.dp)),
@@ -403,6 +415,7 @@ internal fun TvAlbumDetailScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TvButton("Tocar", onPlayAll, icon = TvIcon.Play, primary = true, enabled = !busy, focusRequester = playFocus)
                 TvIconButton(TvIcon.Shuffle, "Tocar em ordem aleatória", onShuffle, enabled = !busy)
+                TvIconButton(TvIcon.Star, if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos", onToggleFavorite, active = isFavorite)
                 TvIconButton(TvIcon.Artists, "Sobre a banda", onArtist)
             }
         }
@@ -629,9 +642,12 @@ internal fun TvNowPlayingScreen(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onCycleRepeat: () -> Unit,
+    onAudioCheck: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var visual by remember { mutableStateOf(TvPlayerVisual.Cover) }
+    var lyricsShown by remember(lyrics) { mutableStateOf(lyrics != null) }
+    val showLyrics = lyricsEnabled && lyrics != null && lyricsShown
     val playFocus = remember { FocusRequester() }
     RequestFocusOnShow(playFocus)
     val position = positionMs()
@@ -647,15 +663,27 @@ internal fun TvNowPlayingScreen(
                 TvLabel("TOCANDO AGORA", Modifier.padding(start = 12.dp).weight(1f))
                 TvIconButton(TvIcon.NowPlaying, "Abrir fila de reprodução", onQueue, size = 40.dp, iconSize = 20.dp)
                 Spacer(Modifier.width(8.dp))
+                TvIconButton(
+                    TvIcon.Lyrics,
+                    when { !lyricsEnabled -> "Letras desativadas nas configurações"; lyricsLoading -> "Buscando letra"; lyrics == null -> "Letra indisponível para esta faixa"; showLyrics -> "Ocultar letra"; else -> "Mostrar letra" },
+                    onClick = { lyricsShown = !lyricsShown },
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                    enabled = lyricsEnabled && lyrics != null,
+                    active = showLyrics,
+                )
+                Spacer(Modifier.width(8.dp))
                 TvIconButton(TvIcon.Vinyl, "Alternar entre capa e vinil", {
                     visual = if (visual == TvPlayerVisual.Cover) TvPlayerVisual.Vinyl else TvPlayerVisual.Cover
                 }, size = 40.dp, iconSize = 20.dp, active = visual == TvPlayerVisual.Vinyl)
                 Spacer(Modifier.width(8.dp))
+                TvIconButton(TvIcon.SignalPath, "Checador de áudio e caminho do sinal", onAudioCheck, size = 40.dp, iconSize = 20.dp)
+                Spacer(Modifier.width(8.dp))
                 TvIconButton(TvIcon.Artists, "Sobre a banda", onArtist, size = 40.dp, iconSize = 20.dp, enabled = artist.isNotBlank())
             }
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(.8f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    val coverSize = Modifier.sizeIn(maxWidth = 330.dp, maxHeight = 330.dp).aspectRatio(1f)
+                Box(Modifier.weight(if (showLyrics) .8f else 1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    val coverSize = Modifier.sizeIn(maxWidth = if (showLyrics) 330.dp else 390.dp, maxHeight = if (showLyrics) 330.dp else 390.dp).aspectRatio(1f)
                     when (visual) {
                         TvPlayerVisual.Vinyl -> TvVinylRecord(cover, playing, coverSize)
                         TvPlayerVisual.Cover -> Box(coverSize.clip(coverShape).background(Panel).border(1.dp, Hairline, coverShape), contentAlignment = Alignment.Center) {
@@ -664,7 +692,7 @@ internal fun TvNowPlayingScreen(
                         }
                     }
                 }
-                Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                Column(Modifier.weight(if (showLyrics) 1.2f else 1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
                     Text(title.ifBlank { "Nada tocando" }, color = TextPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 40.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(artist.ifBlank { null }, (album + (year?.let { " · $it" } ?: "")).ifBlank { null }).joinToString(" · "),
@@ -678,7 +706,7 @@ internal fun TvNowPlayingScreen(
                         }
                     }
                     if (quality.isNotBlank()) TvPill(quality, Modifier.padding(top = 10.dp))
-                    if (lyricsEnabled) TvLyricsPanel(lyrics, lyricsLoading, positionMs, Modifier.padding(top = 14.dp).weight(1f).fillMaxWidth())
+                    if (showLyrics) TvLyricsPanel(lyrics, lyricsLoading, positionMs, Modifier.padding(top = 14.dp).weight(1f).fillMaxWidth())
                 }
             }
             TvSeekBar(position, duration, onSeekBy, Modifier.fillMaxWidth())

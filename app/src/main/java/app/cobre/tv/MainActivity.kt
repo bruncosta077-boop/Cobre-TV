@@ -204,9 +204,10 @@ fun CobreTvApp(player: Player) {
 private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -> Unit, onAlbumAccent: (Color) -> Unit) {
     val context = LocalContext.current
     val idRepository = remember { TvIdRepository(context) }
-    val desktopRepository = remember { DesktopLibraryRepository() }
+    val desktopRepository = remember(context) { DesktopLibraryRepository(context) }
     val desktopDiscovery = remember(context) { DesktopDiscovery(context) }
     val scope = rememberCoroutineScope()
+    val favoritesPrefs = remember(context) { context.getSharedPreferences("cobre-tv-favorites", android.content.Context.MODE_PRIVATE) }
 
     var serverAddress by remember { mutableStateOf(idRepository.serverUrl) }
     var desktopAddress by remember { mutableStateOf(idRepository.desktopOrigin) }
@@ -216,6 +217,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     var desktopHosts by remember { mutableStateOf(emptyList<TvDesktopHost>()) }
     var nearbyDesktops by remember { mutableStateOf(emptyList<NearbyDesktop>()) }
     var albums by remember { mutableStateOf(emptyList<DesktopAlbum>()) }
+    var favoriteAlbumIds by remember { mutableStateOf(favoritesPrefs.getStringSet("albums", emptySet())?.toSet().orEmpty()) }
     var activeGrantToken by remember { mutableStateOf(idRepository.desktopGrantToken.orEmpty()) }
     var connectionMessage by remember { mutableStateOf("Conecte o Cobre ID e escolha um computador.") }
     var connectionError by remember { mutableStateOf(false) }
@@ -234,11 +236,13 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     var viewingAlbum by remember { mutableStateOf<DesktopAlbum?>(null) }
     var viewingArtist by remember { mutableStateOf<String?>(null) }
     var showNowPlaying by remember { mutableStateOf(false) }
+    var showAudioChecker by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var lyricsLoading by remember { mutableStateOf(false) }
     var lyrics by remember { mutableStateOf<TvLyrics?>(null) }
     var playerPositionMs by remember { mutableLongStateOf(0L) }
     var playerDurationMs by remember { mutableLongStateOf(0L) }
+    var streamMeasurement by remember { mutableStateOf<TvStreamMeasurement?>(null) }
     var artistInfo by remember { mutableStateOf<ArtistInfo?>(null) }
     var artistInfoLoading by remember { mutableStateOf(false) }
     var section by remember { mutableStateOf(TvSection.Albums) }
@@ -439,6 +443,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
         while (isActive) {
             playerPositionMs = player.currentPosition.coerceAtLeast(0L)
             playerDurationMs = player.duration.takeIf { it > 0 } ?: 0L
+            streamMeasurement = CobrePlaybackService.recentMeasurement()
             delay(500L)
         }
     }
@@ -462,6 +467,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     val nextTitle = if (hasQueue && nextIndex >= 0) selectedAlbum?.tracks?.getOrNull(nextIndex)?.title else null
     val remainingTracks = if (hasQueue && !shuffleEnabled) (player.mediaItemCount - trackIndex - 1).coerceAtLeast(0) else null
     val artistEntries = remember(albums) { buildArtistEntries(albums) }
+    val favoriteAlbums = remember(albums, favoriteAlbumIds) { albums.filter { it.id in favoriteAlbumIds } }
     val openAlbum = viewingAlbum
     val openArtist = viewingArtist
     val statusMessage = when {
@@ -473,6 +479,11 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     fun setShuffle(enabled: Boolean) {
         shuffleEnabled = enabled
         player.shuffleModeEnabled = enabled
+    }
+    fun toggleFavorite(album: DesktopAlbum) {
+        val next = favoriteAlbumIds.toMutableSet().apply { if (!add(album.id)) remove(album.id) }
+        favoriteAlbumIds = next
+        favoritesPrefs.edit().putStringSet("albums", next).apply()
     }
     fun cycleRepeat() {
         repeatMode = when (repeatMode) {
@@ -546,6 +557,7 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                 lyrics = lyrics,
                 lyricsLoading = lyricsLoading,
                 lyricsEnabled = lookupLyrics,
+                onAudioCheck = { showAudioChecker = true },
                 onBack = { showNowPlaying = false },
                 onQueue = { showQueue = true },
                 onArtist = { viewingArtist = currentArtist; showNowPlaying = false },
@@ -607,6 +619,8 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                                 onShuffle = { setShuffle(true); playAlbum(openAlbum, kotlin.random.Random.nextInt(openAlbum.tracks.size)) },
                                 onPlayTrack = { index -> playAlbum(openAlbum, index) },
                                 onArtist = { viewingArtist = openAlbum.artist },
+                                isFavorite = openAlbum.id in favoriteAlbumIds,
+                                onToggleFavorite = { toggleFavorite(openAlbum) },
                             )
                             section == TvSection.Artists -> TvArtistsScreen(
                                 artists = artistEntries,
@@ -617,6 +631,25 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                                 restoreArtist = lastOpenedArtist,
                                 onFocusRestored = { lastOpenedArtist = null },
                                 onOpen = { entry -> lastOpenedArtist = entry.name; viewingArtist = entry.name },
+                            )
+                            section == TvSection.Favorites -> TvAlbumsScreen(
+                                albums = favoriteAlbums,
+                                origin = desktopAddress,
+                                token = activeGrantToken,
+                                repository = desktopRepository,
+                                gridState = albumGridState,
+                                restoreAlbumId = lastOpenedAlbumId,
+                                onFocusRestored = { lastOpenedAlbumId = null },
+                                busy = busy,
+                                canRefresh = false,
+                                statusMessage = null,
+                                statusIsError = false,
+                                onOpen = { lastOpenedAlbumId = it.id; viewingAlbum = it },
+                                onShuffleAll = { playShuffled() },
+                                onRefresh = {},
+                                headerTitle = "Favoritos",
+                                emptyMessage = "Marque a estrela de um álbum para guardá-lo aqui.",
+                                showActions = false,
                             )
                             else -> TvAlbumsScreen(
                                 albums = albums,
@@ -850,8 +883,8 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                                 Text("Cobre TV acompanha o Desktop na TV. As atualizações do APK precisam da confirmação de instalação do Android.", color = Muted)
                             }
                             ConnectionSection("", "Novidades desta versão") {
-                                Text("Novo visual com barra lateral, capas circulares e player em tela cheia com letra sincronizada; navegação pensada para o controle remoto; botão Aleatório; capas em cache para rolar mais rápido.", color = TextPrimary)
-                                Text("Equalizador paramétrico, ReplayGain e visualizer dependem de uma integração real ao áudio e não são simulados nesta versão.", color = Muted)
+                                Text("Letras podem ser ocultadas para ampliar a capa; o novo Checador de áudio mostra a faixa, saídas detectadas, estado da reprodução e saúde do fluxo, com bip opcional de teste. Capas reabrem mais rápido com cache persistente.", color = TextPrimary)
+                                Text("A TV não expõe rota HDMI ativa nem formato negociado com receiver; essas informações não são inventadas. Equalizador paramétrico, ReplayGain e visualizer continuam dependendo de integração real ao áudio.", color = Muted)
                                 TvAction("Ver versões e baixar", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } })
                             }
                         }
@@ -860,6 +893,35 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                 }
             }
         }
+    }
+
+    if (showAudioChecker && showNowPlaying) {
+        val (outputName, outputType, outputAvailable) = readTvAudioOutput(context)
+        TvAudioChecker(
+            report = TvAudioReport(
+                outputName = outputName,
+                outputType = outputType,
+                outputAvailable = outputAvailable,
+                stream = streamMeasurement,
+                playing = playing,
+                playbackState = player.playbackState,
+                track = currentTrack,
+            ),
+            onDismiss = { showAudioChecker = false },
+            onTestTone = {
+                scope.launch {
+                    val resumePlayback = player.isPlaying
+                    if (resumePlayback) player.pause()
+                    val tone = runCatching { android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 38) }.getOrNull()
+                    if (tone != null) {
+                        tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 650)
+                        delay(750L)
+                        tone.release()
+                    }
+                    if (resumePlayback) player.play()
+                }
+            },
+        )
     }
 
     pairingChallenge?.let { challenge ->
