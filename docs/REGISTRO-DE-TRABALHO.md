@@ -132,4 +132,3 @@
 - Validar pareamento, descoberta local, autorização, capas, reprodução e reconexão Tailscale em Android TV/Google TV físico.
 - Tratar mudança/perda de rede durante reprodução e permitir retomada do stream.
 - Definir assinatura estável e distribuição para Android TV depois de confirmar atualização e reinstalação em dispositivo físico.
-
