@@ -9,6 +9,7 @@
 - Cache persistente de capas até 96 MB, com validade de 30 dias, além do cache em memória para reaberturas mais rápidas.
 - O diagnóstico não afirma qualidade/passthrough HDMI que o Android não expõe; codec e resolução exibidos são os dados do arquivo recebido do Desktop.
 - A reprodução continua usando o sink padrão de áudio; nenhuma alteração foi feita no caminho sonoro.
+- Validação local: testes unitários, lint e APK passaram. [Baixar o APK 0.11.0-rc.1 no GitHub](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.11.0-rc.1).
 ## 0.10.0-rc.1 — fila visível e controlável na TV
 
 - O player em tela cheia agora abre a fila completa pelo botão dedicado.

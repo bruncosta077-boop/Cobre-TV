@@ -6,7 +6,7 @@
 - Adicionei o checador de áudio dentro do player: estado real do Media3, codec/qualidade recebido do Desktop, saídas disponíveis listadas pelo Android, volume do sistema e métricas recentes do stream.
 - Incluí bip opcional de teste pela saída de mídia; a reprodução é pausada por menos de um segundo e retomada depois. O painel deixa claro que o Android não informa a rota selecionada nem o formato negociado com receiver/passthrough.
 - Capas passam a usar cache em memória e persistente de 96 MB com validade de 30 dias; nomes de arquivos são hashes e nenhum token/endereço é armazenado junto às imagens.
-- O sink padrão Media3 foi mantido. Testes unitários, lint e APK passaram localmente. Esta compilação final não foi instalada na TV a pedido do usuário; a anterior abriu normalmente e não era necessário repetir o teste físico.
+- O sink padrão Media3 foi mantido. Testes unitários, lint e APK passaram localmente. A compilação final foi publicada como [0.11.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.11.0-rc.1); o APK tem 12.622.478 bytes e SHA-256 `8352833E9EC16676E7C5BC758283D7BA657435DF4029BFFE37BE50E20F186D9B`. O usuário dispensou repetir o teste físico desta compilação.
 ## Próximas melhorias anotadas
 
 - **Player da TV:** modos de visualização adicionais; ocultação de letras e ajuste automático de espaço já implementados nesta versão.
