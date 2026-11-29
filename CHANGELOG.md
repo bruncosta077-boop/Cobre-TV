@@ -4,7 +4,7 @@
 - Cada item mostra faixa, artista e álbum; o controle remoto permite tocar qualquer item, mover para cima/baixo e remover da fila.
 - A ordem e a reprodução são atualizadas pelo Media3 em tempo real. O estado “Tocando” destaca a faixa atual.
 - Mantido o caminho padrão de saída de áudio; esta versão não ativa o VU experimental que causou silêncio.
-- Validação: testes unitários, lint e compilação passaram; fila instalada na Mi TV e ação “Descer” verificada pelo D-pad.
+- Validação: testes unitários e lint passaram na alteração, compilação final passou; fila instalada na Mi TV e ação “Descer” verificada pelo D-pad. [Release 0.10.0-rc.1 e APK](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.10.0-rc.1).
 # Histórico de versões — Cobre TV
 
 ## 0.9.0-rc.1 — novo visual, mais próximo do Cobre Desktop
@@ -143,4 +143,5 @@
 ### Limites conhecidos
 
 Esta versão ainda usa `FakeMusicSource`, não adiciona mídia ao ExoPlayer e não implementa Cobre ID, streaming, biblioteca real, fila nem reprodução funcional.
+
 

@@ -2,7 +2,7 @@
 
 - Adicionei uma tela “Fila de reprodução” acessível no player. Exibe itens e permite ir direto a uma faixa, mover faixa acima/abaixo e remover, usando botões visíveis e navegáveis pelo D-pad.
 - Instalei a build na Mi TV. Confirmei a tela, foco de controle e a ação “Descer”, que mudou a ordem em runtime. Mantive a tela aberta para o usuário conferir; a fila atual é somente estado da sessão de reprodução.
-- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram após a mudança. Esta versão ainda não foi publicada; gerar release APK depois da revisão final do repositório.
+- `:app:testDebugUnitTest` e `:app:lintDebug` passaram após a mudança; compilação final do APK passou. Código na `main` no commit `ff1313f`, tag `v0.10.0-rc.1`; APK de depuração/RC (12.360.452 bytes, SHA-256 `BA8BDA11996F9A0BE68F93E40B7C807D9419C35457A552D4F448B107965A5161`) publicado no [GitHub Release 0.10.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.10.0-rc.1).
 ## 2026-11-29 — Cobre TV 0.9.0-rc.1: redesign, cache e reprodução
 
 - Incorporei o patch recebido: nova composição para TV, navegação D-pad com foco evidente, biblioteca/álbuns/artistas, player em tela cheia, letras quando disponíveis, modo vinil e cache de capas com decodificação menor. Os ícones Cobre foram desenhados vetorialmente no app a partir da referência enviada, sem depender da imagem raster em cada resolução.
@@ -137,4 +137,5 @@
 - Validar pareamento, descoberta local, autorização, capas, reprodução e reconexão Tailscale em Android TV/Google TV físico.
 - Tratar mudança/perda de rede durante reprodução e permitir retomada do stream.
 - Definir assinatura estável e distribuição para Android TV depois de confirmar atualização e reinstalação em dispositivo físico.
+
 
