@@ -165,4 +165,4 @@
 - Criei modo ambiente configurável durante a reprodução; timeout de 2/5/10 min, capa com movimento lento e retorno ao app com qualquer tecla. Preferências persistem localmente.
 - A faixa “Álbum do dia” escolhe deterministicamente um álbum da biblioteca no início de cada dia local e oferece ouvir o disco inteiro em ordem.
 - Incluí teste para escolha estável e segura quando a biblioteca está vazia.
-- Testes unitários, lint e build APK passaram; sem instalação na TV nesta etapa. A versão 0.12.0-rc.1 continua instalada para o usuário avaliar.
+- Testes unitários, lint e build APK passaram; sem instalação na TV nesta etapa. Publicado em [0.13.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.13.0-rc.1), APK de 12.412.510 bytes e SHA-256 `850EC930CFDB80BF81B19F366D19EE30BC1865316E95947DBD7411BD66D29CCD`. A versão 0.12.0-rc.1 continua instalada para o usuário avaliar.
