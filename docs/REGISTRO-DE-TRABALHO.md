@@ -23,7 +23,7 @@
 - Reduzi a presença visual dos botões de ordenar, gênero e aleatório na biblioteca, mantendo foco claro no controle remoto.
 - Corrigi o fechamento da condição de Aparência que ocultava as categorias Reprodução e Letras. As preferências existentes agora ficam visíveis ao entrar em cada página.
 - Reprodução inclui aleatório, repetição e temporizador do modo ambiente; Letras inclui busca LRCLIB persistida e explicação de uso.
-- Validação: 28 testes unitários, lint e montagem passaram. APK 12,438,460 bytes; SHA-256 `9dd2e71f48a106227da9e28babe1bf2f83a14de5daa9e32c2dc513ec6e4f07d5`.
+- Validação: 28 testes unitários, lint e montagem passaram. APK 12.438.460 bytes; SHA-256 `9dd2e71f48a106227da9e28babe1bf2f83a14de5daa9e32c2dc513ec6e4f07d5`. Publicado na release [v0.16.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.16.0-rc.1), instalado via ADB e conferido na Mi TV (versionCode 20). App aberto para conferência do usuário.
 ## Próximas melhorias anotadas
 
 - **Retorno da conferência 0.15.0-rc.1 (resolvido em 0.16.0-rc.1):** controles de ordenação, gênero e aleatório compactados; páginas Reprodução e Letras reexibidas após corrigir a condição de Aparência.
