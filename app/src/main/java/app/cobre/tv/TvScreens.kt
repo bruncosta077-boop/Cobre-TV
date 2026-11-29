@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,9 +77,12 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal enum class TvSection { Albums, Artists, Favorites }
+private enum class AlbumSort(val label: String) { Artist("Artista"), Year("Ano"), Title("A–Z"), Decade("Décadas") }
 
 internal data class TvQueueEntry(val title: String, val artist: String, val album: String, val isCurrent: Boolean)
 
@@ -233,17 +237,64 @@ internal fun TvAlbumsScreen(
     showActions: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf(AlbumSort.Artist) }
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) {
+            delay(100)
+            runCatching { searchFocus.requestFocus() }
+        }
+    }
+    val searchIndex = remember(albums) {
+        albums.map { album ->
+            album to (listOf(album.title, album.artist) + album.tracks.flatMap { listOf(it.title, it.genre) }).joinToString(" ").lowercase()
+        }
+    }
+    val visibleAlbums by produceState(initialValue = albums, searchIndex, query, sort) {
+        val needle = query.trim().lowercase()
+        value = withContext(Dispatchers.Default) {
+            val matching = searchIndex.filter { (_, searchable) -> needle.isBlank() || searchable.contains(needle) }.map { it.first }
+            when (sort) {
+                AlbumSort.Artist -> matching.sortedWith(compareBy<DesktopAlbum> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
+                AlbumSort.Year -> matching.sortedWith(compareByDescending<DesktopAlbum> { albumYear(it) ?: 0 }.thenBy { it.artist.lowercase() }.thenBy { it.title.lowercase() })
+                AlbumSort.Title -> matching.sortedBy { it.title.lowercase() }
+                AlbumSort.Decade -> matching.sortedWith(compareBy<DesktopAlbum> { albumYear(it) ?: Int.MAX_VALUE }.thenBy { it.artist.lowercase() })
+            }
+        }
+    }
+    val decadeGroups = remember(visibleAlbums, sort) {
+        if (sort == AlbumSort.Decade) visibleAlbums.groupBy { album -> albumYear(album)?.let { "${it / 10 * 10}s" } ?: "Sem ano" }
+            .toSortedMap(compareBy<String> { it == "Sem ano" }.thenByDescending { it.removeSuffix("s").toIntOrNull() ?: 0 })
+        else emptyMap()
+    }
+    val decadeListState = rememberLazyListState()
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(headerTitle, color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "${plural(albums.size, "álbum", "álbuns")} · ${plural(albums.sumOf { it.tracks.size }, "faixa", "faixas")}",
+                    "${plural(visibleAlbums.size, "álbum", "álbuns")} · ${plural(visibleAlbums.sumOf { it.tracks.size }, "faixa", "faixas")}",
                     color = Muted, fontSize = 13.sp,
                 )
             }
+            if (showActions && searchOpen) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Álbum, artista ou faixa") },
+                    singleLine = true,
+                    modifier = Modifier.width(270.dp).focusRequester(searchFocus),
+                )
+            }
             if (showActions) {
-                TvButton("Aleatório", onShuffleAll, icon = TvIcon.Shuffle, enabled = albums.isNotEmpty() && !busy)
+                TvIconButton(TvIcon.Search, if (searchOpen) "Fechar busca" else "Buscar álbum, artista ou faixa", {
+                    searchOpen = !searchOpen
+                    if (!searchOpen) query = ""
+                })
+                TvButton(sort.label, onClick = { sort = AlbumSort.entries[(sort.ordinal + 1) % AlbumSort.entries.size] })
+                TvButton("Aleatório", onShuffleAll, icon = TvIcon.Shuffle, enabled = visibleAlbums.isNotEmpty() && !busy)
                 Spacer(Modifier.width(10.dp))
                 TvIconButton(TvIcon.Refresh, "Atualizar biblioteca", onRefresh, enabled = canRefresh && !busy)
             }
@@ -254,9 +305,35 @@ internal fun TvAlbumsScreen(
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, top = 4.dp),
             )
         }
-        if (albums.isEmpty()) {
+        if (visibleAlbums.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(emptyMessage, color = Muted, fontSize = 16.sp)
+                Text(if (query.isNotBlank()) "Nada encontrado para ‘$query’." else emptyMessage, color = Muted, fontSize = 16.sp)
+            }
+        } else if (sort == AlbumSort.Decade) LazyColumn(
+            state = decadeListState,
+            modifier = Modifier.weight(1f).fillMaxWidth().focusGroup(),
+            contentPadding = PaddingValues(top = 14.dp, bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            decadeGroups.forEach { (decade, groupedAlbums) ->
+                item(key = "time-$decade") {
+                    Column {
+                        Text(decade, color = Copper2, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            listItems(groupedAlbums, key = { it.id }) { album ->
+                                CoverGridItem(
+                                    trackId = album.coverTrackId,
+                                    title = album.title,
+                                    subtitle = album.artist,
+                                    origin = origin, token = token, repository = repository,
+                                    restoreFocus = album.id == restoreAlbumId,
+                                    onFocusRestored = onFocusRestored,
+                                    onClick = { onOpen(album) },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         } else LazyVerticalGrid(
             columns = GridCells.Adaptive(136.dp),
@@ -266,7 +343,7 @@ internal fun TvAlbumsScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.weight(1f).fillMaxWidth().focusGroup(),
         ) {
-            items(albums, key = { it.id }) { album ->
+            items(visibleAlbums, key = { it.id }) { album ->
                 val year = albumYear(album)
                 CoverGridItem(
                     trackId = album.coverTrackId,

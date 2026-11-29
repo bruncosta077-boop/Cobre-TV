@@ -883,8 +883,8 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
                                 Text("Cobre TV acompanha o Desktop na TV. As atualizações do APK precisam da confirmação de instalação do Android.", color = Muted)
                             }
                             ConnectionSection("", "Novidades desta versão") {
-                                Text("Letras podem ser ocultadas para ampliar a capa; o novo Checador de áudio mostra a faixa, saídas detectadas, estado da reprodução e saúde do fluxo, com bip opcional de teste. Capas reabrem mais rápido com cache persistente.", color = TextPrimary)
-                                Text("A TV não expõe rota HDMI ativa nem formato negociado com receiver; essas informações não são inventadas. Equalizador paramétrico, ReplayGain e visualizer continuam dependendo de integração real ao áudio.", color = Muted)
+                                Text("A biblioteca agora busca álbuns, artistas, faixas e gêneros; ordena por artista, ano ou título e agrupa por décadas. Favoritos continuam salvos no aparelho.", color = TextPrimary)
+                                Text("O checador de áudio informa dados reais do player e do fluxo; a tela informa quando o Android não oferece detalhes da rota HDMI. Cache de capas persiste entre sessões.", color = Muted)
                                 TvAction("Ver versões e baixar", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } })
                             }
                         }

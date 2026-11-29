@@ -155,3 +155,10 @@
 ### Limites conhecidos
 
 Esta versão ainda usa `FakeMusicSource`, não adiciona mídia ao ExoPlayer e não implementa Cobre ID, streaming, biblioteca real, fila nem reprodução funcional.
+## 0.12.0-rc.1 — busca e exploração da biblioteca na TV
+
+- A busca unificada filtra a biblioteca por álbum, artista, faixa ou gênero; os resultados levam à página do álbum e às faixas correspondentes.
+- A ordenação alterna entre artista, ano, título A–Z e grupos por década, mantendo a navegação pelo controle remoto.
+- A visualização por décadas agrupa capas em fileiras horizontais e coloca itens sem ano no fim.
+- A filtragem e a ordenação rodam fora da thread da interface, para manter a navegação responsiva mesmo com bibliotecas grandes.
+- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passam localmente; APK será anexado ao GitHub neste pacote.

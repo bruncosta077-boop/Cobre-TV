@@ -154,3 +154,9 @@
 - Validar pareamento, descoberta local, autorização, capas, reprodução e reconexão Tailscale em Android TV/Google TV físico.
 - Tratar mudança/perda de rede durante reprodução e permitir retomada do stream.
 - Definir assinatura estável e distribuição para Android TV depois de confirmar atualização e reinstalação em dispositivo físico.
+## 2026-11-29 — Cobre TV 0.12.0-rc.1 em desenvolvimento: biblioteca explorável
+
+- Adicionei busca por título de álbum, artista, faixa ou gênero e ordenação por artista, ano ou título.
+- A opção “Décadas” agrupa os álbuns por ano em fileiras de capas horizontais; itens sem ano aparecem no final.
+- O índice de busca é montado quando a biblioteca muda; a filtragem/ordenação rodam em `Dispatchers.Default`, sem percorrer metadados na thread da interface a cada tecla.
+- Testes unitários, lint e APK passaram localmente; sem instalação física na TV conforme pedido. Publicação do pacote em andamento.
