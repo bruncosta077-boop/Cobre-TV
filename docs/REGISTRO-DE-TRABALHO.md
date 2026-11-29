@@ -78,7 +78,7 @@
 - Gapless fica automático quando o arquivo traz metadados de encoder delay/padding. Não adicionei um controle de oversampling: a taxa de saída é negociada pelo Android/receiver e forçar uma taxa acima não melhora o conteúdo original nem garante saída sem reamostragem.
 - Validação: `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram. São 30 testes unitários, sem falhas/erros. `aapt` confirmou `versionCode=23` e `versionName=0.19.0-rc.1`; `git diff --check` passou.
 - APK debug/RC: 12.911.113 bytes; SHA-256 `BCA96F85DE6A7996583DECADF3507D6A6769365CDC0A9E6DFC7F6F04CBB65E7A`.
-- Publicação: [Release 0.19.0-rc.1 no GitHub](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.19.0-rc.1). O APK foi preparado para publicação; a instalação na TV permanece pendente até autorização explícita do usuário.
+- Publicação concluída: [Release 0.19.0-rc.1 no GitHub](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.19.0-rc.1), com [APK](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.19.0-rc.1/Cobre-TV-0.19.0-rc.1.apk). A instalação na TV permanece pendente até autorização explícita do usuário.
 - Ainda pendem VU/espectro, ReplayGain, controle remoto Mobile/Desktop e oversampling sob uma implementação que melhore de fato a saída sem interferir na negociação do receiver.
 
 # Registro de trabalho — Cobre TV
