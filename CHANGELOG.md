@@ -1,3 +1,12 @@
+## 0.19.0-rc.1 — identidade e processamento de áudio
+
+- Na tela principal da biblioteca, a marca mostra o símbolo e “Cobre”. No player, na fila e nas outras telas a marca fica só com o símbolo. No modo ambiente, o símbolo foi reduzido e movido para o canto, com pouca opacidade; quando não há capa, o visual central usa um vinil discreto.
+- Nova página **Configurações → Áudio** com um EQ paramétrico real de 16 ou 32 bandas. Cada banda permite ajustar frequência central, ganho (−9 a +9 dB) e largura Q pelo controle remoto.
+- Adicionei crossfeed estéreo com opções desligado, leve e médio, voltado a fones. O EQ e o crossfeed ficam desligados por padrão; ao aplicar, o player reconfigura e retoma a fila no ponto atual.
+- A tela de caminho do sinal passa a mostrar os processamentos ativos. Os efeitos personalizados atuam no PCM; passthrough/offload fica disponível com os efeitos desligados.
+- Gapless é automático quando o arquivo contém metadados de atraso/preenchimento. O app não força oversampling nem sample rate: a saída efetiva é negociada pelo Android e pelo receiver.
+- O backup de configurações agora inclui EQ e crossfeed; backups antigos continuam importáveis.
+
 ## 0.18.0-rc.1 — Identidade, tipografia e biblioteca em cache
 
 - Em Aparência agora dá para escolher fonte do sistema, serifada ou monoespaçada; tamanho 100%, 110% ou 120%; e cor automática, alto contraste ou cobre. O padrão é 110% para melhorar a leitura à distância. As escolhas são salvas e fazem parte do backup JSON.

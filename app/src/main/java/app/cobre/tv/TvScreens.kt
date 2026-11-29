@@ -121,6 +121,7 @@ internal fun TvSidebar(
     ) {
         Row(Modifier.padding(start = 6.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             CobreBrandIcon(38.dp)
+            Text("Cobre", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 9.dp))
         }
         TvLabel("BIBLIOTECA", Modifier.padding(start = 10.dp, bottom = 4.dp), Muted)
         SidebarItem(TvIcon.Albums, "Álbuns", section == TvSection.Albums) { onSection(TvSection.Albums) }
@@ -1086,7 +1087,11 @@ internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?, acce
         Brush.radialGradient(listOf(Copper.copy(alpha = .06f), Bg), radius = 900f)
     }
     Box(Modifier.fillMaxSize().background(ambientBackground), contentAlignment = Alignment.Center) {
-        CobreBrandIcon(30.dp, monochrome = true, modifier = Modifier.align(Alignment.TopStart).padding(start = 26.dp, top = 22.dp))
+        CobreBrandIcon(
+            18.dp,
+            monochrome = true,
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 14.dp, top = 12.dp).graphicsLayer { alpha = .38f },
+        )
         if (image != null) {
             Image(
                 image, "Capa em modo ambiente",
@@ -1095,10 +1100,10 @@ internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?, acce
                 contentScale = ContentScale.Crop,
             )
         } else {
-            CobreBrandIcon(100.dp, monochrome = true, modifier = Modifier.graphicsLayer { translationX = horizontal; translationY = vertical })
+            TvVinylRecord(null, playing = true, modifier = Modifier.size(220.dp).graphicsLayer { translationX = horizontal; translationY = vertical })
         }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 20.dp)) {
-            Text(title.ifBlank { "Cobre" }, color = TextPrimary.copy(alpha = .86f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title.ifBlank { "Em reprodução" }, color = TextPrimary.copy(alpha = .86f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (artist.isNotBlank()) Text(artist, color = Muted.copy(alpha = .78f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

@@ -281,6 +281,9 @@ private fun CobreTvContent(
     var busy by remember { mutableStateOf(false) }
     var showConnectionsDialog by remember { mutableStateOf(false) }
     var settingsCategory by remember { mutableStateOf("Conta") }
+    var audioDspConfig by remember { mutableStateOf(TvAudioDspConfig.load(context)) }
+    var selectedEqBand by remember { mutableIntStateOf(0) }
+    var audioDspMessage by remember { mutableStateOf("") }
     var lookupLyrics by remember {
         mutableStateOf(settingsPrefs.getBoolean("lyrics-online", true))
     }
@@ -317,6 +320,17 @@ private fun CobreTvContent(
     val albumGridState = rememberLazyGridState()
     val artistGridState = rememberLazyGridState()
 
+    fun applyAudioDsp(config: TvAudioDspConfig) {
+        audioDspConfig = config
+        config.save(context)
+        CobrePlaybackService.applyAudioProcessing(config)
+        audioDspMessage = if (config.processingEnabled) {
+            "Processamento aplicado. A faixa foi retomada no mesmo ponto."
+        } else {
+            "Processamento desligado. A saída normal da TV foi restaurada."
+        }
+    }
+
     val exportSettingsBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             val backup = org.json.JSONObject()
@@ -332,6 +346,7 @@ private fun CobreTvContent(
                 .put("ambientDelayMinutes", ambientDelayMinutes)
                 .put("shuffle", shuffleEnabled)
                 .put("repeatMode", repeatMode)
+                .put("audioDsp", audioDspConfig.toJson())
                 .put("serverAddress", idRepository.serverUrl)
                 .put("desktopAddress", idRepository.desktopOrigin)
                 .put("favoriteAlbums", org.json.JSONArray(favoriteAlbumIds.sorted()))
@@ -387,6 +402,12 @@ private fun CobreTvContent(
                     .putBoolean("shuffle", shuffleEnabled)
                     .putInt("repeat-mode", repeatMode)
                     .apply()
+                if (backup.has("audioDsp")) {
+                    val restoredAudioDsp = TvAudioDspConfig.fromJson(backup.optJSONObject("audioDsp"))
+                    audioDspConfig = restoredAudioDsp
+                    restoredAudioDsp.save(context)
+                    CobrePlaybackService.applyAudioProcessing(restoredAudioDsp)
+                }
             }
             result.onSuccess { backupMessage = "Preferências restauradas. Por segurança, contas e tokens não entram no backup." }
                 .onFailure { backupMessage = it.message ?: "Não foi possível restaurar este backup." }
@@ -907,6 +928,7 @@ private fun CobreTvContent(
         "Letras" -> 350
         "Aparência" -> 500
         "Reprodução" -> 410
+        "Áudio" -> 500
         "Backup" -> 410
         "Sobre e atualizações" -> 500
         "Computador" -> 390
@@ -931,7 +953,7 @@ private fun CobreTvContent(
                         Image(painterResource(R.mipmap.ic_launcher), "Cobre", Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)))
                         Column(Modifier.weight(1f).padding(start = 9.dp)) {
                             Text("Preferências", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Ajustes do Cobre TV", color = Muted, fontSize = 10.sp)
+                            Text("Ajustes de reprodução e conexão", color = Muted, fontSize = 10.sp)
                         }
                         TvIconButton(TvIcon.Close, "Fechar preferências", { showConnectionsDialog = false }, size = 30.dp, iconSize = 14.dp)
                     }
@@ -941,6 +963,7 @@ private fun CobreTvContent(
                             Text("EXPERIÊNCIA", color = Copper2, fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 3.dp, bottom = 1.dp))
                             TvSettingsNavItem(TvIcon.Palette, "Aparência", settingsCategory == "Aparência") { settingsCategory = "Aparência" }
                             TvSettingsNavItem(TvIcon.NowPlaying, "Reprodução", settingsCategory == "Reprodução") { settingsCategory = "Reprodução" }
+                            TvSettingsNavItem(TvIcon.SignalPath, "Áudio", settingsCategory == "Áudio") { settingsCategory = "Áudio" }
                             TvSettingsNavItem(TvIcon.Lyrics, "Letras", settingsCategory == "Letras") { settingsCategory = "Letras" }
                             Text("CONEXÃO", color = Copper2, fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 1.dp))
                             TvSettingsNavItem(TvIcon.Artists, "Conta", settingsCategory == "Conta") { settingsCategory = "Conta" }
@@ -1029,6 +1052,99 @@ private fun CobreTvContent(
                                         }, compact = true, active = ambientDelayMinutes == minutes)
                                     }
                                 }
+                            }
+                        }
+
+                        if (settingsCategory == "Áudio") {
+                            ConnectionSection("1", "Caminho do sinal", icon = TvIcon.SignalPath) {
+                                Text("Desktop → decodificador da TV → processamento PCM opcional → saída detectada", color = TextPrimary, fontSize = 11.sp, lineHeight = 15.sp)
+                                Text("Gapless é automático quando o arquivo fornece metadados de atraso e preenchimento. A taxa de saída é negociada pelo Android e pelo receiver; o Cobre não força oversampling.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                            }
+                            ConnectionSection("2", "Equalizador paramétrico", icon = TvIcon.NowPlaying) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    TvButton(if (audioDspConfig.equalizerEnabled) "Ligado" else "Desligado", onClick = {
+                                        audioDspConfig = audioDspConfig.copy(equalizerEnabled = !audioDspConfig.equalizerEnabled)
+                                        audioDspMessage = "Ajustes pendentes. Toque em Aplicar para atualizar o áudio."
+                                    }, compact = true, active = audioDspConfig.equalizerEnabled)
+                                    TvButton("16 bandas", onClick = {
+                                        audioDspConfig = audioDspConfig.copy(bandCount = 16)
+                                        selectedEqBand = selectedEqBand.coerceAtMost(15)
+                                        audioDspMessage = "Ajustes pendentes. Toque em Aplicar para atualizar o áudio."
+                                    }, compact = true, active = audioDspConfig.bandCount == 16)
+                                    TvButton("32 bandas", onClick = {
+                                        audioDspConfig = audioDspConfig.copy(bandCount = 32)
+                                        audioDspMessage = "Ajustes pendentes. Toque em Aplicar para atualizar o áudio."
+                                    }, compact = true, active = audioDspConfig.bandCount == 32)
+                                }
+                                val eqSlot = audioDspConfig.slotForBand(selectedEqBand)
+                                val currentFrequency = audioDspConfig.frequenciesHz[eqSlot]
+                                val currentGain = audioDspConfig.gainsDb[eqSlot]
+                                val currentQ = audioDspConfig.qValues[eqSlot]
+                                Text(
+                                    "Banda ${selectedEqBand + 1}/${audioDspConfig.bandCount} · ${formatAudioFrequency(currentFrequency)} · ${currentGain.toInt()} dB · Q ${String.format(java.util.Locale.ROOT, "%.2f", currentQ)}",
+                                    color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TvButton("◀ Banda", onClick = { selectedEqBand = (selectedEqBand - 1).coerceAtLeast(0) }, compact = true, enabled = selectedEqBand > 0)
+                                    TvButton("Banda ▶", onClick = { selectedEqBand = (selectedEqBand + 1).coerceAtMost(audioDspConfig.bandCount - 1) }, compact = true, enabled = selectedEqBand < audioDspConfig.bandCount - 1)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TvButton("Frequência −", onClick = {
+                                        val values = audioDspConfig.frequenciesHz.toMutableList()
+                                        values[eqSlot] = (values[eqSlot] / 1.0594631f).coerceAtLeast(20f)
+                                        audioDspConfig = audioDspConfig.copy(frequenciesHz = values)
+                                        audioDspMessage = "Ajustes pendentes. Toque em Aplicar para atualizar o áudio."
+                                    }, compact = true)
+                                    TvButton("Frequência +", onClick = {
+                                        val values = audioDspConfig.frequenciesHz.toMutableList()
+                                        values[eqSlot] = (values[eqSlot] * 1.0594631f).coerceAtMost(20_000f)
+                                        audioDspConfig = audioDspConfig.copy(frequenciesHz = values)
+                                        audioDspMessage = "Ajustes pendentes. Toque em Aplicar para atualizar o áudio."
+                                    }, compact = true)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TvButton("− 1 dB", onClick = {
+                                        val values = audioDspConfig.gainsDb.toMutableList()
+                                        values[eqSlot] = (values[eqSlot] - 1f).coerceAtLeast(-9f)
+                                        audioDspConfig = audioDspConfig.copy(gainsDb = values)
+                                        audioDspMessage = "Ajustes pendentes. Toque em Aplicar para atualizar o áudio."
+                                    }, compact = true)
+                                    TvButton("+ 1 dB", onClick = {
+                                        val values = audioDspConfig.gainsDb.toMutableList()
+                                        values[eqSlot] = (values[eqSlot] + 1f).coerceAtMost(9f)
+                                        audioDspConfig = audioDspConfig.copy(gainsDb = values)
+                                        audioDspMessage = "Ajustes pendentes. Toque em Aplicar para atualizar o áudio."
+                                    }, compact = true)
+                                    TvButton("Q mais estreito", onClick = {
+                                        val values = audioDspConfig.qValues.toMutableList()
+                                        values[eqSlot] = (values[eqSlot] * 1.25f).coerceAtMost(4f)
+                                        audioDspConfig = audioDspConfig.copy(qValues = values)
+                                        audioDspMessage = "Ajustes pendentes. Toque em Aplicar para atualizar o áudio."
+                                    }, compact = true)
+                                    TvButton("Q mais amplo", onClick = {
+                                        val values = audioDspConfig.qValues.toMutableList()
+                                        values[eqSlot] = (values[eqSlot] / 1.25f).coerceAtLeast(0.35f)
+                                        audioDspConfig = audioDspConfig.copy(qValues = values)
+                                        audioDspMessage = "Ajustes pendentes. Toque em Aplicar para atualizar o áudio."
+                                    }, compact = true)
+                                }
+                                Text("Cada banda tem frequência central, ganho e largura Q próprios. Ganho ajustável de −9 a +9 dB.", color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
+                            }
+                            ConnectionSection("3", "Crossfeed para fones", icon = TvIcon.SignalPath) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(0 to "Desligado", 1 to "Leve", 2 to "Médio").forEach { (level, label) ->
+                                        TvButton(label, onClick = {
+                                            audioDspConfig = audioDspConfig.copy(crossfeedLevel = level)
+                                            audioDspMessage = "Ajustes pendentes. Toque em Aplicar para atualizar o áudio."
+                                        }, compact = true, active = audioDspConfig.crossfeedLevel == level)
+                                    }
+                                }
+                                Text("Mistura uma pequena parte dos canais para uma escuta mais natural em fones estéreo.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                            }
+                            ConnectionSection("4", "Aplicar", icon = TvIcon.Refresh) {
+                                Text("O Cobre reconfigura o player e retoma a fila no ponto atual. EQ e crossfeed são aplicados a PCM; com ambos desligados, o caminho original, inclusive passthrough/offload quando disponível, fica livre.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                TvButton("Aplicar processamento", onClick = { applyAudioDsp(audioDspConfig) }, icon = TvIcon.Refresh, compact = true, primary = true)
+                                if (audioDspMessage.isNotBlank()) Text(audioDspMessage, color = Copper2, fontSize = 10.sp, lineHeight = 14.sp)
                             }
                         }
 
@@ -1195,6 +1311,7 @@ private fun CobreTvContent(
                 playing = playing,
                 playbackState = player.playbackState,
                 track = currentTrack,
+                processingDescription = audioDspConfig.signalSummary(),
             ),
             onDismiss = { showAudioChecker = false },
             onTestTone = {

@@ -69,6 +69,20 @@
 - Código publicado em `main` no commit `bf007a0`, tag `v0.9.0-rc.1`; APK de depuração/RC (12.571.184 bytes, SHA-256 `7540CC68CA9868091BCF6E91AC688685B215E6C8193C729F3B45E873798FF673`) anexado ao [GitHub Release 0.9.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.9.0-rc.1).
 # Registro de trabalho — Cobre TV
 
+## 2026-11-29 — Cobre TV 0.19.0-rc.1: processamento de áudio e identidade
+
+- A tela principal da biblioteca mostra o símbolo e o nome “Cobre”. No player, na fila e nas demais telas, a marca usa só o símbolo. No modo ambiente ele fica monocromático, pequeno, discreto e encostado no canto; a capa ou o vinil continuam como elemento visual central.
+- Adicionei em Configurações → Áudio um equalizador paramétrico PCM com 16 ou 32 bandas. Pelo controle remoto, cada banda ajusta frequência central, ganho de −9 a +9 dB e fator Q. As preferências são salvas e entram no backup JSON.
+- Adicionei crossfeed estéreo desligado/leve/médio para fones. EQ e crossfeed ficam desligados por padrão; ao aplicar, o MediaSession troca o player, preserva a fila, posição, repetição e aleatório, e retoma a reprodução.
+- O caminho DSP atua em PCM; quando os efeitos estão desligados o sink padrão preserva passthrough/offload quando o Android oferece suporte. A tela do caminho do sinal resume os efeitos ativos.
+- Gapless fica automático quando o arquivo traz metadados de encoder delay/padding. Não adicionei um controle de oversampling: a taxa de saída é negociada pelo Android/receiver e forçar uma taxa acima não melhora o conteúdo original nem garante saída sem reamostragem.
+- Validação: `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram. São 30 testes unitários, sem falhas/erros. `aapt` confirmou `versionCode=23` e `versionName=0.19.0-rc.1`; `git diff --check` passou.
+- APK debug/RC: 12.911.113 bytes; SHA-256 `BCA96F85DE6A7996583DECADF3507D6A6769365CDC0A9E6DFC7F6F04CBB65E7A`.
+- Publicação: [Release 0.19.0-rc.1 no GitHub](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.19.0-rc.1). O APK foi preparado para publicação; a instalação na TV permanece pendente até autorização explícita do usuário.
+- Ainda pendem VU/espectro, ReplayGain, controle remoto Mobile/Desktop e oversampling sob uma implementação que melhore de fato a saída sem interferir na negociação do receiver.
+
+# Registro de trabalho — Cobre TV
+
 ## 2026-11-28 — qualidade de áudio recebida do Desktop 0.8.4-rc.1
 
 - Passei a ler campos opcionais de formato, codec, bitrate, taxa de amostragem, profundidade, lossless/Hi-Res e texto de qualidade no catálogo do Desktop.

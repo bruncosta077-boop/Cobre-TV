@@ -36,6 +36,7 @@ internal data class TvAudioReport(
     val playing: Boolean,
     val playbackState: Int,
     val track: DesktopTrack?,
+    val processingDescription: String,
 )
 
 internal fun readTvAudioOutput(context: Context): Triple<String, String, Boolean> {
@@ -121,6 +122,7 @@ internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTest
                         else -> "Aguardando reprodução"
                     }, Modifier.weight(1f))
                 }
+                Text("Sinal · ${report.processingDescription}", color = Copper2, fontSize = 11.sp, lineHeight = 15.sp)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("A rota ativa e o passthrough não são expostos pelo Android.", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
