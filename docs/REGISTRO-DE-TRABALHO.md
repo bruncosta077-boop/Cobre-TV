@@ -3,7 +3,7 @@
 - Incorporei o patch recebido: nova composição para TV, navegação D-pad com foco evidente, biblioteca/álbuns/artistas, player em tela cheia, letras quando disponíveis, modo vinil e cache de capas com decodificação menor. Os ícones Cobre foram desenhados vetorialmente no app a partir da referência enviada, sem depender da imagem raster em cada resolução.
 - O usuário relatou ausência de áudio. A análise PCM do VU experimental era a única alteração recente no sink e a medição indicou silêncio; removi esse processador da cadeia e voltei ao sink padrão Media3. Após instalar a compilação na Mi TV, o player retomou o avanço da faixa e o usuário confirmou que o som voltou. O VU não é anunciado nem selecionável nesta versão.
 - `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram localmente. Build instalado via ADB na Mi TV. Biblioteca com 463 álbuns/4.610 faixas, tela de álbum, controles D-pad e reprodução observados; a confirmação auditiva veio do usuário.
-- Não publicado ainda nesta anotação. Falta criar o release GitHub 0.9.0-rc.1 e anexar o APK após validar o estado final do repositório.
+- Código publicado em `main` no commit `bf007a0`, tag `v0.9.0-rc.1`; APK de depuração/RC (12.571.184 bytes, SHA-256 `7540CC68CA9868091BCF6E91AC688685B215E6C8193C729F3B45E873798FF673`) anexado ao [GitHub Release 0.9.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.9.0-rc.1).
 # Registro de trabalho — Cobre TV
 
 ## 2026-11-28 — qualidade de áudio recebida do Desktop 0.8.4-rc.1
@@ -132,3 +132,4 @@
 - Validar pareamento, descoberta local, autorização, capas, reprodução e reconexão Tailscale em Android TV/Google TV físico.
 - Tratar mudança/perda de rede durante reprodução e permitir retomada do stream.
 - Definir assinatura estável e distribuição para Android TV depois de confirmar atualização e reinstalação em dispositivo físico.
+

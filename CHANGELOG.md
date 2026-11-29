@@ -12,7 +12,7 @@
 - A capa e a cor de destaque agora acompanham a faixa atual (importante para a fila aleatória).
 - Testes unitários novos para agrupamento de artistas, sorteio, formatação de tempo e plural.
 - Saída de áudio mantida no sink padrão do Android Media3. Um processador PCM experimental do VU foi removido após causar silêncio durante a reprodução; a TV voltou a avançar a faixa com o caminho padrão e o usuário confirmou retorno do som. O modo VU não está disponível nesta versão.
-- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram. APK instalado na Mi TV; biblioteca, detalhes do álbum, player e navegação por controle conferidos.
+- `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram. APK instalado na Mi TV; biblioteca, detalhes do álbum, player e navegação por controle conferidos. [Release 0.9.0-rc.1 e APK](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.9.0-rc.1).
 
 ## 0.8.4-rc.1 — qualidade da faixa vinda do Desktop
 
@@ -136,3 +136,4 @@
 ### Limites conhecidos
 
 Esta versão ainda usa `FakeMusicSource`, não adiciona mídia ao ExoPlayer e não implementa Cobre ID, streaming, biblioteca real, fila nem reprodução funcional.
+
