@@ -180,6 +180,6 @@
 ## 2026-11-29 — Cobre TV 0.15.0-rc.1: faixa atual compartilhada
 
 - A TV publica metadados limitados da faixa e do estado de reprodução no Cobre ID; Mobile e Desktop os mostram enquanto o dispositivo está online.
-- Validação: 28 testes unitários, lint e APK passaram. APK publicado e instalado na TV por solicitação do usuário; versão instalada conferida após o procedimento.
+- Validação: 28 testes unitários, lint e APK passaram. APK publicado e instalado na TV; ADB confirmou `versionCode 19` e `versionName 0.15.0-rc.1`. O app foi aberto e deixado pronto para conferência.
 - O trabalho pausa aqui para o usuário avaliar a versão na TV. A próxima camada de controle remoto permanece anotada para depois dessa avaliação.
 
