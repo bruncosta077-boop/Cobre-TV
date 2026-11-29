@@ -370,7 +370,18 @@ private fun CobreTvContent(player: Player, isLight: Boolean, onToggleTheme: () -
     LaunchedEffect(accountEmail, sessionReady) {
         if (accountEmail.isBlank() || !sessionReady) return@LaunchedEffect
         while (isActive) {
-            runCatching { idRepository.sendPresence(CobrePlaybackService.recentMeasurement()) }
+            runCatching {
+                val metadata = player.currentMediaItem?.mediaMetadata
+                idRepository.sendPresence(
+                    measurement = CobrePlaybackService.recentMeasurement(),
+                    title = metadata?.title?.toString().orEmpty(),
+                    artist = metadata?.artist?.toString().orEmpty(),
+                    album = metadata?.albumTitle?.toString().orEmpty(),
+                    playing = player.isPlaying,
+                    positionSeconds = (player.currentPosition.coerceAtLeast(0L) / 1_000L),
+                    durationSeconds = player.duration.takeIf { it > 0L }?.div(1_000L) ?: 0L,
+                )
+            }
             delay(20_000L)
         }
     }

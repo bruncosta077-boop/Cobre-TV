@@ -169,9 +169,26 @@ class TvIdRepository(context: Context) {
         try { request("/v1/logout", "POST", JSONObject(), authorize = true) } finally { clearSession() }
     }
 
-    suspend fun sendPresence(measurement: TvStreamMeasurement?) = withContext(Dispatchers.IO) {
+    suspend fun sendPresence(
+        measurement: TvStreamMeasurement?,
+        title: String = "",
+        artist: String = "",
+        album: String = "",
+        playing: Boolean = false,
+        positionSeconds: Long = 0L,
+        durationSeconds: Long = 0L,
+    ) = withContext(Dispatchers.IO) {
         if (accessToken.isNullOrBlank() || accessTokenExpiresAt <= System.currentTimeMillis() + 60_000L) restoreSession()
         val meta = JSONObject().put("platform", "Android TV").put("appVersion", BuildConfig.VERSION_NAME)
+        if (title.isNotBlank() && artist.isNotBlank()) {
+            meta.put("nowPlaying", JSONObject()
+                .put("title", title.take(160))
+                .put("artist", artist.take(160))
+                .put("album", album.take(160))
+                .put("playing", playing)
+                .put("positionSeconds", positionSeconds.coerceIn(0L, 86_400L))
+                .put("durationSeconds", durationSeconds.coerceIn(0L, 86_400L)))
+        }
         measurement?.let {
             meta.put("streamLatencyMs", it.latencyMs)
                 .put("streamBytesPerSecond", it.bytesPerSecond)

@@ -1,3 +1,11 @@
+## 0.15.0-rc.1 — estado de reprodução compartilhado
+
+- A TV publica na presença da própria conta Cobre ID a faixa, artista, álbum e estado tocando/pausado; posição e duração são limitadas a valores válidos.
+- Mobile e Desktop exibem a faixa da TV na lista de aparelhos da conta quando ela está online. O estado é removido da visualização quando a TV fica offline.
+- O envio não inclui caminho do arquivo, token nem áudio. O Cobre Server armazena apenas os metadados permitidos e não retransmite música.
+- Validação local: 28 testes unitários, lint e montagem do APK passaram. APK de distribuição: `app/build/outputs/apk/debug/app-debug.apk`.
+- Publicação e instalação na TV foram solicitadas pelo usuário; a confirmação do pacote instalado será registrada após a instalação.
+
 ## 0.14.0-rc.1 — Cobre Replay local
 
 - Adiciona uma página de resumo anual acessível pelo controle remoto: reproduções, tempo ouvido e rankings de artistas, álbuns e faixas.

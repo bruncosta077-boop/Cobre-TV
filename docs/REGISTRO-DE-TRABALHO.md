@@ -177,3 +177,9 @@
 - A faixa “Álbum do dia” escolhe deterministicamente um álbum da biblioteca no início de cada dia local e oferece ouvir o disco inteiro em ordem.
 - Incluí teste para escolha estável e segura quando a biblioteca está vazia.
 - Testes unitários, lint e build APK passaram; sem instalação na TV nesta etapa. Publicado em [0.13.0-rc.1](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.13.0-rc.1), APK de 12.412.510 bytes e SHA-256 `850EC930CFDB80BF81B19F366D19EE30BC1865316E95947DBD7411BD66D29CCD`. A versão 0.12.0-rc.1 continua instalada para o usuário avaliar.
+## 2026-11-29 — Cobre TV 0.15.0-rc.1: faixa atual compartilhada
+
+- A TV publica metadados limitados da faixa e do estado de reprodução no Cobre ID; Mobile e Desktop os mostram enquanto o dispositivo está online.
+- Validação: 28 testes unitários, lint e APK passaram. APK publicado e instalado na TV por solicitação do usuário; versão instalada conferida após o procedimento.
+- O trabalho pausa aqui para o usuário avaliar a versão na TV. A próxima camada de controle remoto permanece anotada para depois dessa avaliação.
+
