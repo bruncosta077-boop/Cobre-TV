@@ -46,6 +46,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -319,6 +320,7 @@ private fun CobreTvContent(
     var lastOpenedArtist by remember { mutableStateOf<String?>(null) }
     val albumGridState = rememberLazyGridState()
     val artistGridState = rememberLazyGridState()
+    val discoverGridState = rememberLazyGridState()
     var sleepMinutes by remember { mutableIntStateOf(0) }
     var sleepRemainingMs by remember { mutableLongStateOf(0L) }
     var resumeAttempted by remember { mutableStateOf(false) }
@@ -426,6 +428,11 @@ private fun CobreTvContent(
         artistInfoLoading = !artist.isNullOrBlank()
         if (!artist.isNullOrBlank()) artistInfo = ArtistInfoRepository.lookup(artist)
         artistInfoLoading = false
+    }
+    val navigationFocus = remember { FocusRequester() }
+    var navigationHasFocus by remember { mutableStateOf(false) }
+    BackHandler(enabled = !showConnectionsDialog && !showNowPlaying && !showAmbient && !showQueue && viewingAlbum == null && viewingArtist == null && !navigationHasFocus) {
+        runCatching { navigationFocus.requestFocus() }
     }
     BackHandler(enabled = showAmbient || showQueue || showNowPlaying || viewingArtist != null || viewingAlbum != null) {
         when {
@@ -856,8 +863,9 @@ private fun CobreTvContent(
             ) {
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     TvSidebar(
+                        navigationFocus = navigationFocus,
+                        modifier = Modifier.onFocusChanged { navigationHasFocus = it.hasFocus },
                         section = section,
-                        hasPlayer = hasQueue,
                         onSection = { target ->
                             section = target
                             viewingAlbum = null
@@ -865,7 +873,6 @@ private fun CobreTvContent(
                             lastOpenedAlbumId = null
                             lastOpenedArtist = null
                         },
-                        onNowPlaying = { showNowPlaying = true },
                         onSettings = { showConnectionsDialog = true },
                     )
                     Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -920,6 +927,19 @@ private fun CobreTvContent(
                                 onFocusRestored = { lastOpenedArtist = null },
                                 onOpen = { entry -> lastOpenedArtist = entry.name; viewingArtist = entry.name },
                             )
+                            section == TvSection.Discover -> TvAlbumsScreen(
+                                albums = remember(albums, todayEpochDay) { albums.shuffled(kotlin.random.Random(todayEpochDay)).take(18) },
+                                origin = desktopAddress, token = activeGrantToken, repository = desktopRepository,
+                                gridState = discoverGridState, restoreAlbumId = lastOpenedAlbumId,
+                                onFocusRestored = { lastOpenedAlbumId = null },
+                                busy = busy, canRefresh = false, statusMessage = null, statusIsError = false,
+                                onOpen = { lastOpenedAlbumId = it.id; viewingAlbum = it },
+                                onShuffleAll = { playShuffled() }, onRefresh = {},
+                                headerTitle = "Descobrir", showActions = false,
+                                dailyAlbum = dailyAlbum,
+                                onPlayDailyAlbum = { dailyAlbum?.let { setShuffle(false); playAlbum(it) } },
+                                onNavigateSidebar = { navigationFocus.requestFocus() },
+                            )
                             section == TvSection.Favorites -> TvAlbumsScreen(
                                 albums = favoriteAlbums,
                                 origin = desktopAddress,
@@ -935,6 +955,7 @@ private fun CobreTvContent(
                                 onOpen = { lastOpenedAlbumId = it.id; viewingAlbum = it },
                                 onShuffleAll = { playShuffled() },
                                 onRefresh = {},
+                                onNavigateSidebar = { navigationFocus.requestFocus() },
                                 headerTitle = "Favoritos",
                                 emptyMessage = "Marque a estrela de um álbum para guardá-lo aqui.",
                                 showActions = false,
@@ -954,8 +975,7 @@ private fun CobreTvContent(
                                 onOpen = { lastOpenedAlbumId = it.id; viewingAlbum = it },
                                 onShuffleAll = { playShuffled() },
                                 onRefresh = { refreshLibrary() },
-                                dailyAlbum = dailyAlbum,
-                                onPlayDailyAlbum = { dailyAlbum?.let { setShuffle(false); playAlbum(it) } },
+                                onNavigateSidebar = { navigationFocus.requestFocus() },
                             )
                         }
                     }
@@ -966,16 +986,13 @@ private fun CobreTvContent(
                         artist = currentArtist,
                         cover = playerCover,
                         playing = playing,
-                        shuffle = shuffleEnabled,
-                        repeatMode = repeatMode,
                         positionMs = { playerPositionMs },
                         durationMs = { playerDurationMs },
                         onOpen = { showNowPlaying = true },
-                        onToggleShuffle = { setShuffle(!shuffleEnabled) },
                         onPrevious = { player.seekToPreviousMediaItem() },
                         onPlayPause = { togglePlayPause() },
                         onNext = { player.seekToNextMediaItem() },
-                        onCycleRepeat = { cycleRepeat() },
+
                     )
                 }
             }
@@ -1338,7 +1355,7 @@ private fun CobreTvContent(
                                 }
                             }
                             ConnectionSection("", "Novidades desta versão", icon = TvIcon.Replay) {
-                                Text("Agora você escolhe fonte, tamanho e cor do texto. O ícone do Cobre permanece visível e fica monocromático no player e no modo ambiente.", color = TextPrimary)
+                                Text("Biblioteca com busca compacta e opções sob demanda. A indicação do dia fica em Descobrir. Voltar retorna à lateral, e o player compacto reúne capa e controles essenciais.", color = TextPrimary)
                                 TvButton("Ver versões", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } }, compact = true, icon = TvIcon.Refresh)
                             }
                         }

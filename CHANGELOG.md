@@ -1,3 +1,12 @@
+## 0.21.0-rc.1 — biblioteca e navegação mais leves
+
+- A indicação do dia sai da biblioteca principal e fica em Descobrir, junto de uma seleção diária de álbuns.
+- Busca e Opções formam o topo da biblioteca. Ordenação e gêneros agora têm listas para escolha direta, com aleatório e atualização sob demanda.
+- Na primeira coluna, esquerda chega à lateral. Na primeira linha, cima chega à busca. Voltar sai da grade para a lateral antes de encerrar.
+- Barra lateral e capas menores, foco mais discreto e player compacto com os controles essenciais. Aleatório e repetição continuam no player completo.
+- O leitor de tela identifica cada capa pelo álbum e pelo artista.
+- As notas dentro do aplicativo foram atualizadas. Navegação conferida em emulador com biblioteca de demonstração. A reprodução permanece na rota existente.
+
 ## 0.20.0-rc.3 — reprodução compatível
 
 - A TV aguarda a preparação inicial no Desktop por até dois minutos. Inclui os formatos e os controles da rc.2.

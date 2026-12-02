@@ -9,8 +9,8 @@ android {
         applicationId = "app.cobre.tv"   // provisório: troque pelo ID definitivo
         minSdk = 23
         targetSdk = 34
-        versionCode = 26
-        versionName = "0.20.0-rc.3"
+        versionCode = 27
+        versionName = "0.21.0-rc.1"
     }
     buildFeatures {
         compose = true

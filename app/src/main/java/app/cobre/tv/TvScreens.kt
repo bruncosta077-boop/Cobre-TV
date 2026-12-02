@@ -18,6 +18,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items as listItems
 import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
@@ -46,6 +48,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +62,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -86,7 +94,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class TvSection { Albums, Artists, Favorites, Replay }
+internal enum class TvSection { Albums, Artists, Favorites, Discover, Replay }
 private enum class AlbumSort(val label: String) { Artist("Artista"), Year("Ano"), Title("A–Z"), Decade("Décadas") }
 
 internal data class TvQueueEntry(val title: String, val artist: String, val album: String, val isCurrent: Boolean)
@@ -110,49 +118,44 @@ internal fun RequestFocusOnShow(requester: FocusRequester, key: Any? = Unit) {
 @Composable
 internal fun TvSidebar(
     section: TvSection,
-    hasPlayer: Boolean,
     onSection: (TvSection) -> Unit,
-    onNowPlaying: () -> Unit,
     onSettings: () -> Unit,
+    navigationFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(16.dp)
     Column(
-        modifier.width(188.dp).fillMaxHeight().clip(shape).background(Panel).border(1.dp, Hairline, shape)
-            .padding(horizontal = 12.dp, vertical = 16.dp),
+        modifier.width(160.dp).fillMaxHeight().clip(shape).background(Panel).border(1.dp, Hairline, shape)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(Modifier.padding(start = 6.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            CobreBrandIcon(38.dp)
-            Text("Cobre", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 9.dp))
+        Row(Modifier.padding(start = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            CobreBrandIcon(28.dp)
+            Text("Cobre", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 9.dp))
         }
-        TvLabel("BIBLIOTECA", Modifier.padding(start = 10.dp, bottom = 4.dp), Muted)
-        SidebarItem(TvIcon.Albums, "Álbuns", section == TvSection.Albums) { onSection(TvSection.Albums) }
-        SidebarItem(TvIcon.Artists, "Artistas", section == TvSection.Artists) { onSection(TvSection.Artists) }
-        SidebarItem(TvIcon.Star, "Favoritos", section == TvSection.Favorites) { onSection(TvSection.Favorites) }
-        SidebarItem(TvIcon.Replay, "Cobre Replay", section == TvSection.Replay) { onSection(TvSection.Replay) }
-        if (hasPlayer) {
-            Spacer(Modifier.height(14.dp))
-            TvLabel("AGORA", Modifier.padding(start = 10.dp, bottom = 4.dp), Muted)
-            SidebarItem(TvIcon.NowPlaying, "Tocando agora", false, onNowPlaying)
-        }
+        SidebarItem(TvIcon.Albums, "Álbuns", section == TvSection.Albums, modifier = if (section == TvSection.Albums) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Albums) }
+        SidebarItem(TvIcon.Artists, "Artistas", section == TvSection.Artists, modifier = if (section == TvSection.Artists) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Artists) }
+        SidebarItem(TvIcon.Star, "Favoritos", section == TvSection.Favorites, modifier = if (section == TvSection.Favorites) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Favorites) }
+        SidebarItem(TvIcon.Replay, "Cobre Replay", section == TvSection.Replay, modifier = if (section == TvSection.Replay) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Replay) }
+        SidebarItem(TvIcon.Albums, "Descobrir", section == TvSection.Discover, modifier = if (section == TvSection.Discover) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Discover) }
+
         Spacer(Modifier.weight(1f))
-        SidebarItem(TvIcon.Settings, "Configurações", false, onSettings)
+        SidebarItem(TvIcon.Settings, "Configurações", false, onClick = onSettings)
     }
 }
 
 @Composable
-private fun SidebarItem(icon: TvIcon, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SidebarItem(icon: TvIcon, label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(44.dp)
-            .tvClickable(RoundedCornerShape(14.dp), focusedScale = 1.03f, ringWidth = 2.dp, onClick = onClick)
+        modifier.fillMaxWidth().height(34.dp)
+            .tvClickable(RoundedCornerShape(14.dp), focusedScale = 1.01f, ringWidth = 2.dp, onClick = onClick)
             .background(if (selected) PanelHi else Color.Transparent)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TvIconView(icon, if (selected) Copper else Muted, 18.dp)
         Text(
-            label, color = if (selected) TextPrimary else Muted, fontSize = 14.sp,
+            label, color = if (selected) TextPrimary else Muted, fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp),
         )
@@ -196,6 +199,7 @@ private fun CoverGridItem(
     restoreFocus: Boolean,
     onFocusRestored: () -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val requester = remember { FocusRequester() }
     LaunchedEffect(restoreFocus) {
@@ -208,7 +212,7 @@ private fun CoverGridItem(
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         TvCover(
             trackId, title, origin, token, repository, CircleShape,
-            Modifier.size(118.dp).focusRequester(requester).tvClickable(CircleShape, focusedScale = 1.08f, onClick = onClick),
+            modifier.size(110.dp).semantics { contentDescription = "$title, $subtitle" }.focusRequester(requester).tvClickable(CircleShape, focusedScale = 1.04f, onClick = onClick),
             thumbnail = true,
         )
         Spacer(Modifier.height(10.dp))
@@ -247,11 +251,19 @@ internal fun TvAlbumsScreen(
     showActions: Boolean = true,
     dailyAlbum: DesktopAlbum? = null,
     onPlayDailyAlbum: () -> Unit = {},
+    onNavigateSidebar: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var optionsOpen by remember { mutableStateOf(false) }
+    var genresOpen by remember { mutableStateOf(false) }
+    val toolbarFocus = remember { FocusRequester() }
+    val navigateSidebar by rememberUpdatedState(onNavigateSidebar)
     var searchOpen by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var sort by remember { mutableStateOf(AlbumSort.Artist) }
+    var query by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = searchOpen || optionsOpen) {
+        if (optionsOpen) optionsOpen = false else { searchOpen = false; query = "" }
+    }
+    var sort by rememberSaveable { mutableStateOf(AlbumSort.Artist) }
     var genreFilter by remember(albums) { mutableStateOf("Todos") }
     val genres = remember(albums) { listOf("Todos") + albums.flatMap { it.tracks }.map { it.genre.trim() }.filter(String::isNotBlank).distinctBy { it.lowercase() }.sortedBy { it.lowercase() } }
     val searchFocus = remember { FocusRequester() }
@@ -287,7 +299,9 @@ internal fun TvAlbumsScreen(
         else emptyMap()
     }
     val decadeListState = rememberLazyListState()
-    Column(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+    val columns = (maxWidth / (136.dp + 12.dp)).toInt().coerceAtLeast(1)
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(headerTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -310,17 +324,12 @@ internal fun TvAlbumsScreen(
                 TvIconButton(TvIcon.Search, if (searchOpen) "Fechar busca" else "Buscar álbum, artista ou faixa", {
                     searchOpen = !searchOpen
                     if (!searchOpen) query = ""
-                }, size = 38.dp, iconSize = 18.dp)
-                TvButton(sort.label, onClick = { sort = AlbumSort.entries[(sort.ordinal + 1) % AlbumSort.entries.size] }, compact = true)
-                TvButton("Gênero · $genreFilter", onClick = {
-                    genreFilter = genres[(genres.indexOf(genreFilter).coerceAtLeast(0) + 1) % genres.size]
-                }, modifier = Modifier.widthIn(max = 145.dp), compact = true)
-                TvButton("Aleatório", onShuffleAll, icon = TvIcon.Shuffle, enabled = visibleAlbums.isNotEmpty() && !busy, compact = true)
-                Spacer(Modifier.width(4.dp))
-                TvIconButton(TvIcon.Refresh, "Atualizar biblioteca", onRefresh, size = 32.dp, iconSize = 16.dp, enabled = canRefresh && !busy)
+                }, size = 34.dp, iconSize = 16.dp, focusRequester = toolbarFocus)
+                TvButton("Opções", { optionsOpen = true }, compact = true)
+
             }
         }
-        if (showActions && headerTitle == "Álbuns" && dailyAlbum != null && query.isBlank() && !searchOpen) {
+        if (headerTitle == "Descobrir" && dailyAlbum != null && query.isBlank() && !searchOpen) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 9.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -335,7 +344,7 @@ internal fun TvAlbumsScreen(
                 TvButton("Disco inteiro · sem pular", onPlayDailyAlbum, icon = TvIcon.Play, primary = true, enabled = !busy)
             }
         }
-        if (statusMessage != null) {
+        if (statusMessage != null && (statusIsError || busy)) {
             Text(
                 statusMessage, color = if (statusIsError) ErrorColor else Muted, fontSize = 12.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, top = 4.dp),
@@ -386,7 +395,7 @@ internal fun TvAlbumsScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.weight(1f).fillMaxWidth().focusGroup(),
         ) {
-            items(visibleAlbums, key = { it.id }) { album ->
+            itemsIndexed(visibleAlbums, key = { _, album -> album.id }) { index, album ->
                 val year = albumYear(album)
                 CoverGridItem(
                     trackId = album.coverTrackId,
@@ -396,9 +405,67 @@ internal fun TvAlbumsScreen(
                     restoreFocus = album.id == restoreAlbumId,
                     onFocusRestored = onFocusRestored,
                     onClick = { onOpen(album) },
+                    modifier = Modifier.onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) false
+                        else when {
+                            event.key == Key.DirectionLeft && index % columns == 0 -> { navigateSidebar(); true }
+                            event.key == Key.DirectionUp && index < columns && showActions -> { toolbarFocus.requestFocus(); true }
+                            else -> false
+                        }
+                    },
                 )
             }
         }
+    }
+    }
+    if (optionsOpen) LibraryOptionsDialog(sort, genres, genreFilter, genresOpen, canRefresh && !busy,
+        onSort = { sort = it; optionsOpen = false },
+        onGenres = { genresOpen = !genresOpen },
+        onGenre = { genreFilter = it; optionsOpen = false; genresOpen = false },
+        onShuffle = { optionsOpen = false; onShuffleAll() },
+        onRefresh = { optionsOpen = false; onRefresh() },
+        onClose = { optionsOpen = false; genresOpen = false })
+}
+
+@Composable
+private fun LibraryOptionsDialog(
+    sort: AlbumSort, genres: List<String>, genre: String, showGenres: Boolean, canRefresh: Boolean,
+    onSort: (AlbumSort) -> Unit, onGenres: () -> Unit, onGenre: (String) -> Unit,
+    onShuffle: () -> Unit, onRefresh: () -> Unit, onClose: () -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    RequestFocusOnShow(focus)
+    Dialog(onDismissRequest = { if (showGenres) onGenres() else onClose() }) {
+        Column(Modifier.width(320.dp).heightIn(max = 400.dp).clip(RoundedCornerShape(18.dp))
+            .background(Panel).border(1.dp, Hairline, RoundedCornerShape(18.dp)).padding(18.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (showGenres) "Gêneros" else "Biblioteca", color = TextPrimary, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                TvIconButton(TvIcon.Close, "Fechar opções", onClose, size = 32.dp, iconSize = 16.dp, focusRequester = focus)
+            }
+            LazyColumn(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (showGenres) {
+                    listItems(genres, key = { it }) { value -> LibraryOptionRow(value, { onGenre(value) }, selected = value == genre) }
+                } else {
+                    item { TvLabel("ORDENAR POR", color = Muted) }
+                    listItems(AlbumSort.entries) { value -> LibraryOptionRow(value.label, { onSort(value) }, selected = value == sort) }
+                    item { LibraryOptionRow("Gênero · $genre", onGenres) }
+                    item { LibraryOptionRow("Reproduzir aleatório", onShuffle) }
+                    item { LibraryOptionRow("Atualizar biblioteca", onRefresh, enabled = canRefresh) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryOptionRow(text: String, onClick: () -> Unit, selected: Boolean = false, enabled: Boolean = true) {
+    Row(
+        Modifier.fillMaxWidth().height(32.dp)
+            .tvClickable(RoundedCornerShape(8.dp), enabled = enabled, focusedScale = 1f, ringWidth = 1.5.dp, onClick = onClick)
+            .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, color = if (!enabled) Muted.copy(alpha = .45f) else if (selected) Copper2 else TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        if (selected) Box(Modifier.size(4.dp).background(Copper, CircleShape))
     }
 }
 
@@ -734,31 +801,27 @@ internal fun TvPlayerBar(
     artist: String,
     cover: Bitmap?,
     playing: Boolean,
-    shuffle: Boolean,
-    repeatMode: Int,
     positionMs: () -> Long,
     durationMs: () -> Long,
     onOpen: () -> Unit,
-    onToggleShuffle: () -> Unit,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
-    onCycleRepeat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(14.dp)
     val position = positionMs()
     val duration = durationMs()
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val image = remember(cover) { cover?.asImageBitmap() }
-    Box(modifier.fillMaxWidth().height(76.dp).clip(shape).background(Panel).border(1.dp, Hairline, shape)) {
+    Box(modifier.fillMaxWidth().height(62.dp).clip(shape).background(Panel).border(1.dp, Hairline, shape)) {
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp)
                     .tvClickable(RoundedCornerShape(16.dp), focusedScale = 1.02f, ringWidth = 2.dp, onClick = onOpen),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(PanelHi)) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(PanelHi)) {
                     if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
                 Column(Modifier.padding(start = 12.dp, end = 8.dp)) {
@@ -767,14 +830,9 @@ internal fun TvPlayerBar(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                TvIconButton(TvIcon.Shuffle, "Aleatório", onToggleShuffle, size = 40.dp, iconSize = 20.dp, active = shuffle)
                 TvIconButton(TvIcon.Previous, "Faixa anterior", onPrevious, size = 40.dp, iconSize = 20.dp)
                 TvIconButton(if (playing) TvIcon.Pause else TvIcon.Play, if (playing) "Pausar" else "Tocar", onPlayPause, size = 48.dp, iconSize = 22.dp, primary = true)
                 TvIconButton(TvIcon.Next, "Próxima faixa", onNext, size = 40.dp, iconSize = 20.dp)
-                TvIconButton(
-                    if (repeatMode == Player.REPEAT_MODE_ONE) TvIcon.RepeatOne else TvIcon.Repeat, "Repetir", onCycleRepeat,
-                    size = 40.dp, iconSize = 20.dp, active = repeatMode != Player.REPEAT_MODE_OFF,
-                )
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 Text("${formatClock(position)} / ${formatClock(duration)}", color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
