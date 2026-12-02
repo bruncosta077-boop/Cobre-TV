@@ -222,10 +222,24 @@ fun CobreTvApp(player: Player) {
     var fontScale by remember { mutableFloatStateOf(settings.getFloat("font-scale", 1.1f).coerceIn(1f, 1.2f)) }
     var fontFamilyKey by remember { mutableStateOf(settings.getString("font-family", "system")?.takeIf { it in setOf("system", "serif", "mono") } ?: "system") }
     var textColorMode by remember { mutableStateOf(settings.getString("text-color", "default")?.takeIf { it in setOf("default", "contrast", "copper") } ?: "default") }
+    var backgroundMode by remember { mutableStateOf(settings.getString("background-mode", "copper")?.takeIf { value -> TvBackgroundChoices.any { it.first == value } } ?: "copper") }
+    var accentMode by remember { mutableStateOf(settings.getString("accent-mode", "album")?.takeIf { value -> TvAccentChoices.any { it.first == value } } ?: "album") }
     var albumAccent by remember { mutableStateOf(Color(DEFAULT_ACCENT)) }
-    CobreTvTheme(dark = !lightTheme, accent = albumAccent, fontScale = fontScale, fontFamilyKey = fontFamilyKey, textColorMode = textColorMode) {
+    val interfaceAccent = tvReadableAccent(when (accentMode) {
+        "album" -> albumAccent
+        "blue" -> Color(0xFF5793B4)
+        "olive" -> Color(0xFF929D61)
+        else -> Color(DEFAULT_ACCENT)
+    }, lightTheme)
+    val lyricAccent = tvReadableAccent(if (accentMode == "album" || accentMode == "lyrics") albumAccent else interfaceAccent, lightTheme)
+    CobreTvTheme(dark = !lightTheme, accent = interfaceAccent, fontScale = fontScale, fontFamilyKey = fontFamilyKey, textColorMode = textColorMode) {
+        CompositionLocalProvider(LocalTvBackground provides backgroundMode, LocalTvLyricsAccent provides lyricAccent) {
         CobreTvContent(
             player,
+            backgroundMode = backgroundMode,
+            accentMode = accentMode,
+            onBackground = { value -> backgroundMode = value; settings.edit().putString("background-mode", value).apply() },
+            onAccent = { value -> accentMode = value; settings.edit().putString("accent-mode", value).apply() },
             isLight = lightTheme,
             albumAccent = albumAccent,
             fontScale = fontScale,
@@ -240,6 +254,7 @@ fun CobreTvApp(player: Player) {
             },
             onAlbumAccent = { albumAccent = it },
         )
+        }
     }
 }
 
@@ -247,6 +262,10 @@ fun CobreTvApp(player: Player) {
 @UnstableApi
 private fun CobreTvContent(
     player: Player,
+    backgroundMode: String,
+    accentMode: String,
+    onBackground: (String) -> Unit,
+    onAccent: (String) -> Unit,
     isLight: Boolean,
     albumAccent: Color,
     fontScale: Float,
@@ -301,7 +320,6 @@ private fun CobreTvContent(
     var showQueue by remember { mutableStateOf(false) }
     var ambientEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("ambient-enabled", true)) }
     var ambientDelayMinutes by remember { mutableIntStateOf(settingsPrefs.getInt("ambient-delay-minutes", 5)) }
-    var albumBackdropEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("album-backdrop", true)) }
     var showAmbient by remember { mutableStateOf(false) }
     var lastInteractionAtMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var lyricsLoading by remember { mutableStateOf(false) }
@@ -345,7 +363,9 @@ private fun CobreTvContent(
                 .put("format", "cobre-tv-settings")
                 .put("schema", 1)
                 .put("lightTheme", isLight)
-                .put("albumBackdrop", albumBackdropEnabled)
+                .put("albumBackdrop", backgroundMode == "album")
+                .put("backgroundMode", backgroundMode)
+                .put("accentMode", accentMode)
                 .put("fontScalePercent", (fontScale * 100f).toInt())
                 .put("fontFamily", fontFamilyKey)
                 .put("textColor", textColorMode)
@@ -389,7 +409,10 @@ private fun CobreTvContent(
                 onFontScale(restoredFontScale)
                 onFontFamily(restoredFontFamily)
                 onTextColor(restoredTextColor)
-                albumBackdropEnabled = backup.optBoolean("albumBackdrop", true)
+                val restoredBackground = backup.optString("backgroundMode", if (backup.optBoolean("albumBackdrop", false)) "album" else "copper")
+                onBackground(restoredBackground.takeIf { value -> TvBackgroundChoices.any { it.first == value } } ?: "copper")
+                val restoredAccent = backup.optString("accentMode", accentMode)
+                onAccent(restoredAccent.takeIf { value -> TvAccentChoices.any { it.first == value } } ?: "album")
                 lookupLyrics = backup.optBoolean("lyricsOnline", true)
                 ambientEnabled = backup.optBoolean("ambientEnabled", true)
                 ambientDelayMinutes = backup.optInt("ambientDelayMinutes", 5).let { if (it in listOf(2, 5, 10)) it else 5 }
@@ -403,7 +426,6 @@ private fun CobreTvContent(
                 backup.optString("serverAddress").takeIf(String::isNotBlank)?.let { idRepository.saveServerUrl(it); serverAddress = idRepository.serverUrl }
                 backup.optString("desktopAddress").takeIf(String::isNotBlank)?.let { idRepository.saveDesktopOrigin(it); desktopAddress = idRepository.desktopOrigin }
                 settingsPrefs.edit()
-                    .putBoolean("album-backdrop", albumBackdropEnabled)
                     .putBoolean("lyrics-online", lookupLyrics)
                     .putBoolean("ambient-enabled", ambientEnabled)
                     .putInt("ambient-delay-minutes", ambientDelayMinutes)
@@ -792,7 +814,7 @@ private fun CobreTvContent(
     }
 
     Box(
-        Modifier.fillMaxSize().background(Bg).onPreviewKeyEvent { event ->
+        Modifier.fillMaxSize().background(tvBackdrop(backgroundMode, albumAccent)).onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) false
             else {
                 lastInteractionAtMs = SystemClock.elapsedRealtime()
@@ -828,7 +850,6 @@ private fun CobreTvContent(
                 artist = currentArtist,
                 album = currentAlbumTitle,
                 accent = albumAccent,
-                albumBackdropEnabled = albumBackdropEnabled,
                 year = currentTrack?.year?.takeIf { it > 0 },
                 quality = currentTrack?.qualityLabel.orEmpty(),
                 cover = playerCover,
@@ -998,7 +1019,7 @@ private fun CobreTvContent(
             }
         }
         if (showAmbient) {
-            TvAmbientScreen(title = currentTitle, artist = currentArtist, cover = playerCover, accent = albumAccent, albumBackdropEnabled = albumBackdropEnabled)
+            TvAmbientScreen(title = currentTitle, artist = currentArtist, cover = playerCover, accent = albumAccent)
         }
     }
 
@@ -1060,17 +1081,18 @@ private fun CobreTvContent(
                             Text("Tema", color = Muted, fontSize = 10.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TvButton(if (isLight) "Tema escuro" else "Tema claro", onToggleTheme, icon = TvIcon.Palette, compact = true)
-                                Text("O destaque acompanha a capa.", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterVertically))
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Fundo com cor do álbum", color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                                    Text("Degradê suave no player e no modo ambiente.", color = Muted, fontSize = 9.sp)
+                            Text("Fundo", color = Muted, fontSize = 10.sp)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                lazyItems(TvBackgroundChoices) { (key, label) ->
+                                    TvButton(label, { onBackground(key) }, compact = true, active = backgroundMode == key)
                                 }
-                                TvButton(if (albumBackdropEnabled) "Ligado" else "Desligado", onClick = {
-                                    albumBackdropEnabled = !albumBackdropEnabled
-                                    settingsPrefs.edit().putBoolean("album-backdrop", albumBackdropEnabled).apply()
-                                }, icon = TvIcon.Palette, compact = true, active = albumBackdropEnabled)
+                            }
+                            Text("Cor de destaque", color = Muted, fontSize = 10.sp)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                lazyItems(TvAccentChoices) { (key, label) ->
+                                    TvButton(label, { onAccent(key) }, compact = true, active = accentMode == key)
+                                }
                             }
                         }
                         ConnectionSection("", "Fonte e leitura", icon = TvIcon.Info) {
@@ -1355,7 +1377,7 @@ private fun CobreTvContent(
                                 }
                             }
                             ConnectionSection("", "Novidades desta versão", icon = TvIcon.Replay) {
-                                Text("Biblioteca com busca compacta e opções sob demanda. A indicação do dia fica em Descobrir. Voltar retorna à lateral, e o player compacto reúne capa e controles essenciais.", color = TextPrimary)
+                                Text("Fundo em degradê com cores à escolha, destaque pela capa no app ou nas letras e filtro com identificação ao manter o foco. A busca ficou mais fina. As preferências de cor entram no backup.", color = TextPrimary)
                                 TvButton("Ver versões", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } }, compact = true, icon = TvIcon.Refresh)
                             }
                         }

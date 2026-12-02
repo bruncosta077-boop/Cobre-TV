@@ -248,3 +248,12 @@
 - Barra lateral e capas menores, foco mais discreto e player compacto com os controles essenciais. Aleatório e repetição continuam no player completo.
 - O leitor de tela identifica cada capa pelo álbum e pelo artista.
 - As notas dentro do aplicativo foram atualizadas. Navegação conferida em emulador com biblioteca de demonstração. A reprodução permanece na rota existente.
+
+## 0.22.0-rc.1 — cores e controles da biblioteca
+
+- Degradê discreto de cobre escuro como fundo padrão. Aparência oferece cobre, capa do álbum, azul, oliva e liso para biblioteca, player e ambiente.
+- Destaque pela capa em todo o app ou apenas na linha ativa da letra. Cobre, azul e oliva também podem ser fixados. O destaque recebe ajuste de contraste nos temas claro e escuro.
+- Filtros e ordenação usam ícone. O rótulo aparece após manter foco ou mouse no botão.
+- Busca fina, alinhada aos ícones, com campo de uma linha e texto legível.
+- Preferências de cor persistem e entram no backup. Backups anteriores continuam aceitos.
+- Visual e controles conferidos em emulador com dados de demonstração.

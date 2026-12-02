@@ -1,3 +1,12 @@
+## 0.22.0-rc.1 — cores e controles da biblioteca
+
+- Degradê discreto de cobre escuro como fundo padrão. Aparência oferece cobre, capa do álbum, azul, oliva e liso para biblioteca, player e ambiente.
+- Destaque pela capa em todo o app ou apenas na linha ativa da letra. Cobre, azul e oliva também podem ser fixados. O destaque recebe ajuste de contraste nos temas claro e escuro.
+- Filtros e ordenação usam ícone. O rótulo aparece após manter foco ou mouse no botão.
+- Busca fina, alinhada aos ícones, com campo de uma linha e texto legível.
+- Preferências de cor persistem e entram no backup. Backups anteriores continuam aceitos.
+- Visual e controles conferidos em emulador com dados de demonstração.
+
 ## 0.21.0-rc.1 — biblioteca e navegação mais leves
 
 - A indicação do dia sai da biblioteca principal e fica em Descobrir, junto de uma seleção diária de álbuns.

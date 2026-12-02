@@ -4,9 +4,9 @@ O código do Cobre é proprietário e está disponível publicamente para inspe�
 
 ![Banner do Cobre TV](app/src/main/res/drawable/banner.png)
 
-Aplicativo em **protótipo — versão 0.21.0-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. O áudio aprovado segue diretamente do Desktop à TV; o Server coordena conta, presença e consentimento. A biblioteca inclui cache persistente, Favoritos, busca, filtros, ordenação, navegação por décadas e Álbum do dia. O player tem fila, letras opcionais, modo vinil, checador de áudio e um fundo opcional com a cor da capa. Em Configurações → Áudio há equalizador paramétrico de 16 ou 32 bandas e crossfeed estéreo; gapless usa os metadados disponíveis, e a taxa de saída fica a cargo do Android/receiver. Preferências — incluindo o processamento de áudio — podem ser exportadas e restauradas por arquivo, sem incluir credenciais. No modo ambiente, o símbolo fica pequeno e discreto na borda da tela.
+Aplicativo em **protótipo — versão 0.22.0-rc.1** para Android TV e Google TV. A TV entra no Cobre ID por QR temporário lido no Mobile (com código manual alternativo), encontra computadores na rede local ou conecta usando um endereço Tailscale, pede autorização por aparelho e carrega a biblioteca real. O áudio aprovado segue diretamente do Desktop à TV; o Server coordena conta, presença e consentimento. A biblioteca inclui cache persistente, Favoritos, busca, filtros, ordenação, navegação por décadas e Álbum do dia. O player tem fila, letras opcionais, modo vinil, checador de áudio e um fundo opcional com a cor da capa. Em Configurações → Áudio há equalizador paramétrico de 16 ou 32 bandas e crossfeed estéreo; gapless usa os metadados disponíveis, e a taxa de saída fica a cargo do Android/receiver. Preferências — incluindo o processamento de áudio — podem ser exportadas e restauradas por arquivo, sem incluir credenciais. No modo ambiente, o símbolo fica pequeno e discreto na borda da tela.
 
-**[Baixar Cobre TV 0.21.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.21.0-rc.1/Cobre-TV-0.21.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.21.0-rc.1)
+**[Baixar Cobre TV 0.22.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.22.0-rc.1/Cobre-TV-0.22.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.22.0-rc.1)
 
 ## O que existe hoje
 
@@ -34,7 +34,7 @@ Aplicativo em **protótipo — versão 0.21.0-rc.1** para Android TV e Google TV
 
 ## Estado desta versão
 
-- 0.21.0-rc.1 adiciona processamento PCM opcional e ajustável: EQ paramétrico de 16/32 bandas e crossfeed. Gapless permanece automático conforme os metadados; o app não força oversampling nem taxa de saída. “Cobre” aparece somente no cabeçalho da biblioteca; o modo ambiente usa apenas um símbolo pequeno e sem destaque na borda.
+- 0.22.0-rc.1 adiciona processamento PCM opcional e ajustável: EQ paramétrico de 16/32 bandas e crossfeed. Gapless permanece automático conforme os metadados; o app não força oversampling nem taxa de saída. “Cobre” aparece somente no cabeçalho da biblioteca; o modo ambiente usa apenas um símbolo pequeno e sem destaque na borda.
 - 0.18.0-rc.1 adicionou escolha de fonte (Sistema/Serif/Mono), tamanho (100–120%) e cor legível, com salvamento e backup. Também ampliou o cache de capas e passou a preservar o catálogo privado por conta/computador.
 - O estado “tocando agora” da TV aparece na conta Cobre ID. O Cobre Connect ainda não aceita controles do Mobile/Desktop nem transfere uma sessão de reprodução para a TV.
 - O backup é um arquivo escolhido pelo usuário. Ainda não há sincronização de configurações com o Cobre Server; senhas, tokens e sessões nunca são incluídos.

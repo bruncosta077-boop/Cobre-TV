@@ -34,6 +34,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -96,8 +99,38 @@ internal fun Modifier.tvClickable(
 // ---------------------------------------------------------------------------------------------
 // Ícones desenhados em Canvas (não dependem de fonte nem de biblioteca de ícones).
 // ---------------------------------------------------------------------------------------------
+internal val TvBackgroundChoices = listOf("copper" to "Cobre", "album" to "Capa do álbum", "blue" to "Azul", "olive" to "Oliva", "solid" to "Liso")
+internal val TvAccentChoices = listOf("album" to "Capa · app", "lyrics" to "Capa · letras", "copper" to "Cobre", "blue" to "Azul", "olive" to "Oliva")
+internal val LocalTvBackground = staticCompositionLocalOf { "copper" }
+internal val LocalTvLyricsAccent = staticCompositionLocalOf { Color(DEFAULT_ACCENT) }
+
+internal fun tvReadableAccent(color: Color, light: Boolean): Color {
+    val background = if (light) Color(0xFFF4F1EC) else Color(0xFF0C0B0A)
+    val target = if (light) Color.Black else Color.White
+    var result = color
+    repeat(12) {
+        val first = result.luminance()
+        val second = background.luminance()
+        val contrast = (maxOf(first, second) + .05f) / (minOf(first, second) + .05f)
+        if (contrast >= 4.5f) return result
+        result = lerp(result, target, .15f)
+    }
+    return result
+}
+
+internal fun tvBackdrop(mode: String, album: Color): Brush {
+    val color = when (mode) {
+        "album" -> album
+        "blue" -> Color(0xFF477D9A)
+        "olive" -> Color(0xFF77834A)
+        else -> Color(DEFAULT_ACCENT)
+    }
+    val tint = if (mode == "solid") Bg else lerp(Bg, color, if (Bg.luminance() > .5f) .12f else .24f)
+    return Brush.linearGradient(listOf(tint, Bg))
+}
+
 internal enum class TvIcon {
-    Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Replay, Settings, NowPlaying, Lyrics, SignalPath, Timer, Back, Refresh, Vinyl, Palette, Computer, Info, Close, Backup,
+    Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Filter, Replay, Settings, NowPlaying, Lyrics, SignalPath, Timer, Back, Refresh, Vinyl, Palette, Computer, Info, Close, Backup,
 }
 
 @Composable
@@ -122,6 +155,16 @@ internal fun CobreBrandIcon(size: Dp, monochrome: Boolean = false, modifier: Mod
 internal fun DrawScope.drawTvIcon(icon: TvIcon, tint: Color) {
     val s = size.minDimension / 24f
     when (icon) {
+        TvIcon.Filter -> {
+            strokePath(tint, s, 1.6f) { u ->
+                moveTo(4f * u, 6f * u); lineTo(20f * u, 6f * u)
+                moveTo(4f * u, 12f * u); lineTo(20f * u, 12f * u)
+                moveTo(4f * u, 18f * u); lineTo(20f * u, 18f * u)
+            }
+            disc(tint, s, 9f, 6f, 2.4f)
+            disc(tint, s, 15f, 12f, 2.4f)
+            disc(tint, s, 8f, 18f, 2.4f)
+        }
         TvIcon.Play -> {
             fillPoly(tint, s, 8f, 5f, 8f, 19f, 19.5f, 12f)
         }

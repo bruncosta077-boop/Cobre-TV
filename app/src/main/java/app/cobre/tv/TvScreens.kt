@@ -8,6 +8,13 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -47,7 +54,6 @@ import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedTextField
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.window.Dialog
@@ -254,6 +260,14 @@ internal fun TvAlbumsScreen(
     onNavigateSidebar: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var filterFocused by remember { mutableStateOf(false) }
+    var filterLabelVisible by remember { mutableStateOf(false) }
+    val filterInteraction = remember { MutableInteractionSource() }
+    val filterHovered by filterInteraction.collectIsHoveredAsState()
+    LaunchedEffect(filterFocused, filterHovered) {
+        filterLabelVisible = false
+        if (filterFocused || filterHovered) { delay(900); filterLabelVisible = true }
+    }
     var optionsOpen by remember { mutableStateOf(false) }
     var genresOpen by remember { mutableStateOf(false) }
     val toolbarFocus = remember { FocusRequester() }
@@ -311,13 +325,18 @@ internal fun TvAlbumsScreen(
                 )
             }
             if (showActions && searchOpen) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Buscar…", fontSize = 10.sp) },
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, lineHeight = 14.sp),
-                    singleLine = true,
-                    modifier = Modifier.width(160.dp).heightIn(max = 48.dp).focusRequester(searchFocus),
+                BasicTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 12.sp),
+                    cursorBrush = SolidColor(Copper),
+                    modifier = Modifier.width(190.dp).height(34.dp).focusRequester(searchFocus)
+                        .border(1.dp, Hairline, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp),
+                    decorationBox = { field ->
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) Text("Buscar na biblioteca", color = Muted, fontSize = 12.sp)
+                            field()
+                        }
+                    },
                 )
             }
             if (showActions) {
@@ -325,7 +344,14 @@ internal fun TvAlbumsScreen(
                     searchOpen = !searchOpen
                     if (!searchOpen) query = ""
                 }, size = 34.dp, iconSize = 16.dp, focusRequester = toolbarFocus)
-                TvButton("Opções", { optionsOpen = true }, compact = true)
+                Box(Modifier.hoverable(filterInteraction)) {
+                    TvIconButton(TvIcon.Filter, "Filtros e ordenação", { optionsOpen = true },
+                        modifier = Modifier.onFocusChanged { filterFocused = it.isFocused }, size = 34.dp, iconSize = 17.dp)
+                    if (filterLabelVisible && !optionsOpen) Popup(alignment = Alignment.BottomCenter, offset = IntOffset(0, 40)) {
+                        Text("Filtros e ordenação", color = TextPrimary, fontSize = 10.sp,
+                            modifier = Modifier.background(PanelHi, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                }
 
             }
         }
@@ -891,7 +917,6 @@ internal fun TvNowPlayingScreen(
     artist: String,
     album: String,
     accent: Color,
-    albumBackdropEnabled: Boolean,
     year: Int?,
     quality: String,
     cover: Bitmap?,
@@ -930,11 +955,7 @@ internal fun TvNowPlayingScreen(
     val image = remember(cover) { cover?.asImageBitmap() }
     val coverShape = RoundedCornerShape(22.dp)
 
-    val playerBackground = if (albumBackdropEnabled) {
-        Brush.radialGradient(listOf(accent.copy(alpha = .22f), Bg), radius = 1250f)
-    } else {
-        Brush.verticalGradient(listOf(Copper.copy(alpha = .07f), Bg), startY = 0f, endY = 1000f)
-    }
+    val playerBackground = tvBackdrop(LocalTvBackground.current, accent)
     Box(modifier.fillMaxSize().background(playerBackground)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 22.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1121,7 +1142,7 @@ internal fun TvLyricsPanel(lyrics: TvLyrics?, loading: Boolean, positionMs: () -
                     val on = index == active
                     Text(
                         lyrics.lines[index].text.ifBlank { "♪" },
-                        color = if (!synced) TextPrimary.copy(alpha = .85f) else if (on) TextPrimary else Muted.copy(alpha = .55f),
+                        color = if (!synced) TextPrimary.copy(alpha = .85f) else if (on) LocalTvLyricsAccent.current else Muted.copy(alpha = .55f),
                         fontSize = if (synced) 24.sp else 18.sp,
                         lineHeight = if (synced) 30.sp else 24.sp,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
@@ -1155,7 +1176,7 @@ internal fun TvVinylRecord(cover: Bitmap?, playing: Boolean, modifier: Modifier 
 }
 
 @Composable
-internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?, accent: Color, albumBackdropEnabled: Boolean) {
+internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?, accent: Color) {
     val transition = rememberInfiniteTransition(label = "ambient-artwork")
     val horizontal by transition.animateFloat(
         initialValue = -20f, targetValue = 20f,
@@ -1168,11 +1189,7 @@ internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?, acce
         label = "ambient-y",
     )
     val image = remember(cover) { cover?.asImageBitmap() }
-    val ambientBackground = if (albumBackdropEnabled) {
-        Brush.radialGradient(listOf(accent.copy(alpha = .18f), Bg), radius = 1050f)
-    } else {
-        Brush.radialGradient(listOf(Copper.copy(alpha = .06f), Bg), radius = 900f)
-    }
+    val ambientBackground = tvBackdrop(LocalTvBackground.current, accent)
     Box(Modifier.fillMaxSize().background(ambientBackground), contentAlignment = Alignment.Center) {
         CobreBrandIcon(
             18.dp,
