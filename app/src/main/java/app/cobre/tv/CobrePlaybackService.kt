@@ -66,6 +66,13 @@ class CobrePlaybackService : MediaSessionService() {
             .build()
         activeService = this
         serviceScope.launch {
+            receiveConnectPlayback(
+                player = { player },
+                account = { if (idRepository.isConnected) idRepository.serverUrl to idRepository.savedEmail else null },
+                exchange = idRepository::exchangeConnectPlayback,
+            )
+        }
+        serviceScope.launch {
             while (isActive) {
                 delay(RESUME_SAVE_INTERVAL_MS)
                 if (player.isPlaying) saveResumeSnapshot()

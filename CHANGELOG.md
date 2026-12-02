@@ -1,3 +1,8 @@
+## 0.23.0-rc.1 — controle da TV pelo Desktop
+
+- A faixa que toca na TV aparece em **Conexões** no Cobre Desktop, com controles para pausar, retomar, avançar e voltar.
+- O remoto usa a mesma Conta Cobre e a fila de reprodução da TV. Requer Desktop 3.24.0 e Server 1.7.0.
+
 ## 0.22.0-rc.1 — cores e controles da biblioteca
 
 - Degradê discreto de cobre escuro como fundo padrão. Aparência oferece cobre, capa do álbum, azul, oliva e liso para biblioteca, player e ambiente.

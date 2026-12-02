@@ -169,6 +169,11 @@ class TvIdRepository(context: Context) {
         try { request("/v1/logout", "POST", JSONObject(), authorize = true) } finally { clearSession() }
     }
 
+    internal suspend fun exchangeConnectPlayback(body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        if (accessToken.isNullOrBlank() || accessTokenExpiresAt <= System.currentTimeMillis() + 60_000L) restoreSession()
+        request("/v1/connect/receiver", "POST", body, authorize = true)
+    }
+
     suspend fun sendPresence(
         measurement: TvStreamMeasurement?,
         title: String = "",
