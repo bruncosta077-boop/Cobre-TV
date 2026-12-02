@@ -30,6 +30,9 @@ data class DesktopTrack(
     val lossless: Boolean = false,
     val hiRes: Boolean = false,
     val qualitySpec: String = "",
+    val albumArtist: String = artist,
+    val discNumber: Int = 0,
+    val albumEditionId: String? = null,
 )
 
 val DesktopTrack.qualityLabel: String
@@ -135,15 +138,16 @@ class DesktopLibraryRepository(context: Context) {
         val list = JSONObject(bytes.toString(Charsets.UTF_8)).optJSONArray("tracks")
             ?: throw IllegalStateException("O Desktop retornou um catálogo inválido.")
         if (list.length() > MAX_CATALOG_TRACKS) throw IllegalStateException("O catálogo excede o limite seguro de faixas.")
-        val grouped = LinkedHashMap<String, MutableList<DesktopTrack>>()
+        val tracks = ArrayList<DesktopTrack>(list.length())
         for (index in 0 until list.length()) {
             val row = list.optJSONObject(index) ?: continue
             val id = row.optInt("id", -1)
             if (id < 0) continue
-            val track = DesktopTrack(
+            val artist = row.optString("artist").ifBlank { "Artista desconhecido" }
+            tracks.add(DesktopTrack(
                 id = id,
                 title = row.optString("title").ifBlank { "Faixa sem título" },
-                artist = row.optString("artist").ifBlank { "Artista desconhecido" },
+                artist = artist,
                 album = row.optString("album").ifBlank { "Sem álbum" },
                 year = row.optInt("year").coerceAtLeast(0),
                 durationSeconds = row.optLong("durationSeconds").coerceAtLeast(0),
@@ -157,14 +161,12 @@ class DesktopLibraryRepository(context: Context) {
                 lossless = row.optBoolean("lossless"),
                 hiRes = row.optBoolean("hiRes"),
                 qualitySpec = row.optString("qualitySpec").takeUnless { it == "null" }.orEmpty(),
-            )
-            val key = "${track.artist.trim().lowercase()}\u0000${track.album.trim().lowercase()}"
-            grouped.getOrPut(key) { ArrayList() }.add(track)
+                albumArtist = row.optString("albumArtist", "").takeUnless { it.isBlank() || it == "null" } ?: artist,
+                discNumber = row.optInt("discNumber").coerceIn(0, 9999),
+                albumEditionId = row.optString("albumEditionId", "").takeIf { it.matches(Regex("[a-f0-9]{64}")) },
+            ))
         }
-        return grouped.map { (key, items) ->
-            val ordered = items.sortedWith(compareBy<DesktopTrack> { it.trackNumber.takeIf { number -> number > 0 } ?: Int.MAX_VALUE }.thenBy { it.title.lowercase() })
-            DesktopAlbum(key, ordered.first().album, ordered.first().artist, ordered)
-        }.sortedWith(compareBy<DesktopAlbum> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
+        return groupCatalogAlbums(tracks)
     }
 
     private fun saveCatalog(origin: String, cacheOwner: String, albums: List<DesktopAlbum>) {
@@ -174,6 +176,7 @@ class DesktopLibraryRepository(context: Context) {
                 tracks.put(JSONObject()
                     .put("id", track.id).put("title", track.title).put("artist", track.artist).put("album", track.album)
                     .put("year", track.year).put("durationSeconds", track.durationSeconds).put("trackNumber", track.trackNumber)
+                    .put("albumArtist", track.albumArtist).put("discNumber", track.discNumber).put("albumEditionId", track.albumEditionId)
                     .put("genre", track.genre).put("format", track.format).put("codec", track.codec)
                     .put("bitrateKbps", track.bitrateKbps).put("sampleRateHz", track.sampleRateHz).put("bitDepth", track.bitDepth)
                     .put("lossless", track.lossless).put("hiRes", track.hiRes).put("qualitySpec", track.qualitySpec))

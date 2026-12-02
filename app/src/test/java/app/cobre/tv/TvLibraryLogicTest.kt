@@ -13,6 +13,20 @@ class TvLibraryLogicTest {
     private fun album(id: String, artist: String, year: Int, vararg trackIds: Int) =
         DesktopAlbum(id, "Album $id", artist, trackIds.map { track(it, artist, "Album $id", year) })
 
+    @Test fun compilationDiscsStayTogetherAndReissuesStaySeparate() {
+        val first = "a".repeat(64)
+        val second = "b".repeat(64)
+        val albums = groupCatalogAlbums(listOf(
+            track(2, "Second artist").copy(albumArtist = "Various", discNumber = 2, trackNumber = 1, albumEditionId = first),
+            track(4, "First artist").copy(albumArtist = "Various", discNumber = 1, trackNumber = 1, albumEditionId = second),
+            track(1, "First artist").copy(albumArtist = "Various", discNumber = 1, trackNumber = 1, albumEditionId = first),
+        ))
+        assertEquals(2, albums.size)
+        assertEquals(listOf(1, 2), albums.single { it.tracks.size == 2 }.tracks.map { it.id })
+        assertEquals("Various", albums.first().artist)
+        assertEquals(listOf(4), albums.single { it.tracks.size == 1 }.tracks.map { it.id })
+    }
+
     @Test fun artistsAreGroupedIgnoringCaseAndSortedByName() {
         val entries = buildArtistEntries(
             listOf(

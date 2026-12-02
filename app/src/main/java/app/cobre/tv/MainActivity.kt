@@ -495,10 +495,14 @@ private fun CobreTvContent(
         onDispose { player.removeListener(listener) }
     }
 
+    val libraryScope = tvResumeScope(idRepository.desktopHostId, accountEmail)
     fun mediaItemFor(track: DesktopTrack): MediaItem = MediaItem.Builder()
         .setMediaId(track.id.toString())
         .setUri(desktopRepository.streamUri(desktopAddress, track.id))
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).build())
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
+            .setAlbumArtist(track.albumArtist).setAlbumTitle(track.album)
+            .setTrackNumber(track.trackNumber.takeIf { it > 0 }).setDiscNumber(track.discNumber.takeIf { it > 0 })
+            .setExtras(android.os.Bundle().apply { putString(TV_RESUME_SCOPE_KEY, libraryScope) }).build())
         .build()
 
     fun playAlbum(album: DesktopAlbum, startIndex: Int = 0) {
@@ -688,16 +692,18 @@ private fun CobreTvContent(
         }
     }
     // Continuar de onde parou: recoloca a última fila (pausada) assim que a biblioteca estiver disponível.
-    LaunchedEffect(albums.isNotEmpty()) {
-        if (albums.isEmpty() || resumeAttempted) return@LaunchedEffect
+    LaunchedEffect(albums.isNotEmpty(), libraryScope) {
+        if (albums.isEmpty() || libraryScope == null || resumeAttempted) return@LaunchedEffect
         resumeAttempted = true
         if (player.mediaItemCount > 0) return@LaunchedEffect
         val state = TvResumeCodec.decode(resumePrefs.getString(CobrePlaybackService.RESUME_KEY, null)) ?: return@LaunchedEffect
+        if (state.libraryScope != libraryScope) return@LaunchedEffect
         val tracks = state.trackIds.mapNotNull { trackIndexMap.track(it) }
         if (tracks.isEmpty()) return@LaunchedEffect
         val currentId = state.trackIds.getOrNull(state.index)
-        val start = tracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-        player.setMediaItems(tracks.map(::mediaItemFor), start, state.positionMs)
+        val matchedIndex = tracks.indexOfFirst { it.id == currentId }
+        val start = matchedIndex.coerceAtLeast(0)
+        player.setMediaItems(tracks.map(::mediaItemFor), start, if (matchedIndex < 0) 0L else state.positionMs)
         player.shuffleModeEnabled = state.shuffle
         player.repeatMode = state.repeatMode
         trackIndex = start
@@ -737,7 +743,14 @@ private fun CobreTvContent(
     } else null
     val remainingTracks = if (hasQueue && !shuffleEnabled) (player.mediaItemCount - trackIndex - 1).coerceAtLeast(0) else null
     val artistEntries = remember(albums) { buildArtistEntries(albums) }
-    val favoriteAlbums = remember(albums, favoriteAlbumIds) { albums.filter { it.id in favoriteAlbumIds } }
+    val legacyFavoriteAliases = remember(albums) {
+        albums.flatMap { album -> album.legacyFavoriteIds().map { it to album.id } }
+            .groupBy({ it.first }, { it.second }).mapNotNull { (old, ids) -> ids.singleOrNull()?.let { old to it } }.toMap()
+    }
+    val resolvedFavoriteIds = remember(legacyFavoriteAliases, favoriteAlbumIds) {
+        favoriteAlbumIds.mapTo(HashSet()) { legacyFavoriteAliases[it] ?: it }
+    }
+    val favoriteAlbums = remember(albums, resolvedFavoriteIds) { albums.filter { it.id in resolvedFavoriteIds } }
     val todayEpochDay by produceState(initialValue = currentLocalEpochDay()) {
         while (isActive) {
             delay(60_000L)
@@ -759,7 +772,10 @@ private fun CobreTvContent(
         settingsPrefs.edit().putBoolean("shuffle", enabled).apply()
     }
     fun toggleFavorite(album: DesktopAlbum) {
-        val next = favoriteAlbumIds.toMutableSet().apply { if (!add(album.id)) remove(album.id) }
+        val next = favoriteAlbumIds.toMutableSet().apply {
+            if (album.id in resolvedFavoriteIds) removeAll { it == album.id || legacyFavoriteAliases[it] == album.id }
+            else add(album.id)
+        }
         favoriteAlbumIds = next
         favoritesPrefs.edit().putStringSet("albums", next).apply()
     }
@@ -935,7 +951,7 @@ private fun CobreTvContent(
                                 onShuffle = { setShuffle(true); playAlbum(openAlbum, kotlin.random.Random.nextInt(openAlbum.tracks.size)) },
                                 onPlayTrack = { index -> playAlbum(openAlbum, index) },
                                 onArtist = { viewingArtist = openAlbum.artist },
-                                isFavorite = openAlbum.id in favoriteAlbumIds,
+                                isFavorite = openAlbum.id in resolvedFavoriteIds,
                                 onToggleFavorite = { toggleFavorite(openAlbum) },
                             )
                             section == TvSection.Artists -> TvArtistsScreen(
@@ -1377,7 +1393,7 @@ private fun CobreTvContent(
                                 }
                             }
                             ConnectionSection("", "Novidades desta versão", icon = TvIcon.Replay) {
-                                Text("Fundo em degradê com cores à escolha, destaque pela capa no app ou nas letras e filtro com identificação ao manter o foco. A busca ficou mais fina. As preferências de cor entram no backup.", color = TextPrimary)
+                                Text("Coletâneas ficam juntas, os discos tocam na ordem e as edições são separadas. A fila é retomada na biblioteca do computador e da conta que estavam em uso.", color = TextPrimary)
                                 TvButton("Ver versões", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } }, compact = true, icon = TvIcon.Refresh)
                             }
                         }

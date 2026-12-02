@@ -1,5 +1,6 @@
 package app.cobre.tv
 
+import java.security.MessageDigest
 import kotlin.random.Random
 
 /** Artista agrupado a partir dos álbuns da biblioteca (comparação sem diferenciar maiúsculas). */
@@ -46,3 +47,23 @@ internal fun formatAlbumLength(totalSeconds: Long): String {
     val minutes = (totalSeconds.coerceAtLeast(0L) + 30L) / 60L
     return if (minutes >= 60) "${minutes / 60} h ${(minutes % 60).toString().padStart(2, '0')} min" else "$minutes min"
 }
+
+/** The edition is optional on older Desktop catalogs and cache snapshots. */
+internal fun groupCatalogAlbums(tracks: List<DesktopTrack>): List<DesktopAlbum> =
+    tracks.groupBy { track ->
+        val base = track.albumArtist.trim().lowercase() + "\u0000" + track.album.trim().lowercase()
+        track.albumEditionId?.let { base + "\u0000" + it } ?: base
+    }.map { (key, group) ->
+        val ordered = group.sortedWith(compareBy<DesktopTrack>(
+            { it.discNumber.coerceAtLeast(1) },
+            { it.trackNumber.takeIf { number -> number > 0 } ?: Int.MAX_VALUE },
+            { it.title.lowercase() },
+        ))
+        val id = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        DesktopAlbum(id, ordered.first().album, ordered.first().albumArtist, ordered)
+    }.sortedWith(compareBy({ it.artist.lowercase() }, { it.title.lowercase() }, { it.tracks.first().year }))
+
+internal fun DesktopAlbum.legacyFavoriteIds(): List<String> = tracks.map { track ->
+    track.artist.trim().lowercase() + "\u0000" + track.album.trim().lowercase()
+}.distinct()

@@ -1,3 +1,9 @@
+## 0.24.0-rc.1 — biblioteca por edição e disco
+
+- Coletâneas usam o artista do álbum. Discos múltiplos tocam na ordem correta e reedições em pastas diferentes aparecem separadas.
+- As informações ficam disponíveis no catálogo em cache. Favoritos antigos são associados à edição quando existe uma correspondência única.
+- A fila salva é retomada na biblioteca do mesmo Desktop e da mesma conta. Filas antigas sem identificação precisam ser iniciadas novamente uma vez.
+
 ## 0.23.0-rc.1 — controle da TV pelo Desktop
 
 - A faixa que toca na TV aparece em **Conexões** no Cobre Desktop, com controles para pausar, retomar, avançar e voltar.

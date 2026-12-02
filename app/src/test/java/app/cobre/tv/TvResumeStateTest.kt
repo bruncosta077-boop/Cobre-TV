@@ -3,6 +3,7 @@ package app.cobre.tv
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TvResumeStateTest {
@@ -17,6 +18,16 @@ class TvResumeStateTest {
         assertNull(TvResumeCodec.decode("not json"))
         assertNull(TvResumeCodec.decode("""{"v":2,"ids":[1]}"""))
         assertNull(TvResumeCodec.decode("""{"v":1,"ids":[]}"""))
+    }
+
+    @Test fun libraryScopeBindsResumeToTheSameHostAndAccount() {
+        val scope = tvResumeScope("Host A", " Listener@example.test ")
+        val state = TvResumeState(listOf(2, 7), 1, 2_000L, false, 0, scope)
+        assertNotNull(scope)
+        assertEquals(scope, tvResumeScope("host a", "listener@example.test"))
+        assertTrue(scope != tvResumeScope("host b", "listener@example.test"))
+        assertTrue(scope != tvResumeScope("host a", "another@example.test"))
+        assertEquals(state, TvResumeCodec.decode(TvResumeCodec.encode(state)))
     }
 
     @Test fun decodeClampsOutOfRangeValues() {
