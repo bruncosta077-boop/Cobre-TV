@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -786,12 +789,20 @@ internal fun TvPlayerBar(
 
 /** Barra de progresso para controle remoto: com foco, ◀ ▶ voltam/avançam 10 s (segurar acelera). */
 @Composable
-internal fun TvSeekBar(positionMs: Long, durationMs: Long, onSeekBy: (Long) -> Unit, modifier: Modifier = Modifier) {
+internal fun TvSeekBar(positionMs: Long, durationMs: Long, onSeekBy: (Long) -> Unit, onSeekTo: (Long) -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
+    val seekTo by rememberUpdatedState(onSeekTo)
     val fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val thickness by animateDpAsState(if (focused) 8.dp else 4.dp, tween(120), label = "seek-thickness")
     Box(
         modifier.height(24.dp)
+            .pointerInput(durationMs) {
+                detectTapGestures { point ->
+                    if (durationMs > 0 && size.width > 0) {
+                        seekTo((point.x.toDouble() / size.width * durationMs).toLong().coerceIn(0L, durationMs))
+                    }
+                }
+            }
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || durationMs <= 0) false
@@ -840,6 +851,7 @@ internal fun TvNowPlayingScreen(
     onQueue: () -> Unit,
     onArtist: () -> Unit,
     onSeekBy: (Long) -> Unit,
+    onSeekTo: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
@@ -931,7 +943,7 @@ internal fun TvNowPlayingScreen(
                     if (showLyrics) TvLyricsPanel(lyrics, lyricsLoading, positionMs, Modifier.padding(top = 14.dp).weight(1f).fillMaxWidth())
                 }
             }
-            TvSeekBar(position, duration, onSeekBy, Modifier.fillMaxWidth())
+            TvSeekBar(position, duration, onSeekBy, onSeekTo, Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(formatClock(position), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                 Text("-" + formatClock((duration - position).coerceAtLeast(0L)), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)

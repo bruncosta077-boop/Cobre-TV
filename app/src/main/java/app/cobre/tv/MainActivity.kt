@@ -757,9 +757,10 @@ private fun CobreTvContent(
         CobrePlaybackService.startSleepTimer(sleepMinutes)
         sleepRemainingMs = CobrePlaybackService.sleepRemainingMs()
     }
-    fun seekBy(deltaMs: Long) {
+    fun seekTo(positionMs: Long) {
+        if (!player.isCurrentMediaItemSeekable) return
         val limit = if (playerDurationMs > 0) playerDurationMs else Long.MAX_VALUE
-        player.seekTo((player.currentPosition + deltaMs).coerceIn(0L, limit))
+        player.seekTo(positionMs.coerceIn(0L, limit))
         playerPositionMs = player.currentPosition.coerceAtLeast(0L)
     }
     fun refreshLibrary() {
@@ -840,7 +841,8 @@ private fun CobreTvContent(
                 onBack = { showNowPlaying = false },
                 onQueue = { showQueue = true },
                 onArtist = { viewingArtist = currentArtist; showNowPlaying = false },
-                onSeekBy = { delta -> seekBy(delta) },
+                onSeekBy = { delta -> seekTo(player.currentPosition + delta) },
+                onSeekTo = ::seekTo,
                 onToggleShuffle = { setShuffle(!shuffleEnabled) },
                 onPrevious = { player.seekToPreviousMediaItem() },
                 onPlayPause = { togglePlayPause() },

@@ -17,6 +17,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mp3.Mp3Extractor
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -45,7 +47,7 @@ class CobrePlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        httpFactory = DefaultHttpDataSource.Factory()
+        httpFactory = DefaultHttpDataSource.Factory().setReadTimeoutMs(120_000)
             .setAllowCrossProtocolRedirects(false)
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(20_000)
@@ -137,7 +139,11 @@ class CobrePlaybackService : MediaSessionService() {
             }
         }
         val built = ExoPlayer.Builder(this, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, httpFactory)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(
+                DefaultDataSource.Factory(this, httpFactory),
+                DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+                    .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
+            ))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -281,7 +287,7 @@ class CobrePlaybackService : MediaSessionService() {
     private fun setAuthorization(token: String) {
         if (token.isNotBlank()) {
             httpFactory.setDefaultRequestProperties(
-                mapOf("Authorization" to "Bearer $token", "Cache-Control" to "no-store"),
+                mapOf("X-Cobre-Audio" to "android", "Authorization" to "Bearer $token", "Cache-Control" to "no-store"),
             )
         }
     }

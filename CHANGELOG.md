@@ -1,3 +1,8 @@
+## 0.20.0-rc.2 — posição da faixa
+
+- O Cobre Desktop 3.20.3 prepara ALAC, AIFF, WavPack, APE, WMA e outros formatos em FLAC para a TV.
+- A barra aceita cliques para escolher o trecho e mantém os saltos de dez segundos pelo controle. MP3 sem índice podem ganhar um índice durante a leitura. Faixas sem suporte a avanço mantêm a posição.
+
 ## 0.20.0-rc.1 — continuidade, recuperação de erros e capas mais rápidas
 
 - **Continuar de onde parou:** o serviço de reprodução guarda a fila (só ids de faixa), a posição, o aleatório e a repetição, mesmo com o app fechado, e ao abrir o app a TV recoloca tudo pausado. Nada é baixado até apertar tocar.
