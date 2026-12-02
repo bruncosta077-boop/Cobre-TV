@@ -1,3 +1,7 @@
+## 0.20.0-rc.3 — reprodução compatível
+
+- A TV aguarda a preparação inicial no Desktop por até dois minutos. Inclui os formatos e os controles da rc.2.
+
 ## 0.20.0-rc.2 — posição da faixa
 
 - O Cobre Desktop 3.20.3 prepara ALAC, AIFF, WavPack, APE, WMA e outros formatos em FLAC para a TV.

@@ -47,10 +47,10 @@ class CobrePlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        httpFactory = DefaultHttpDataSource.Factory().setReadTimeoutMs(120_000)
+        httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(false)
             .setConnectTimeoutMs(10_000)
-            .setReadTimeoutMs(20_000)
+            .setReadTimeoutMs(120_000)
             .setTransferListener(streamMetrics)
         val idRepository = TvIdRepository(this)
         idRepository.desktopGrantToken?.let(::setAuthorization)
