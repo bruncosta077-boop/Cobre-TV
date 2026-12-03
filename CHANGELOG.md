@@ -1,3 +1,8 @@
+## 0.29.0-rc.1 — atualização mais leve da biblioteca
+
+- Ao atualizar a biblioteca ou as playlists, a TV reaproveita a lista aberta se o Cobre Desktop 3.30.0 ou superior confirmar que continua atual.
+- Catálogos sem alteração dispensam um novo download, agrupamento de álbuns e gravação em cache durante a sessão.
+
 ## 0.28.0-rc.1 — playlists do computador
 
 - A biblioteca ganha **Playlists** na navegação lateral. Abra uma lista do Desktop, toque do início ou escolha a faixa de partida com o controle.

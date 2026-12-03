@@ -514,7 +514,7 @@ private fun CobreTvContent(
     suspend fun loadDesktopCatalog(token: String): List<DesktopAlbum> {
         val key = playlistScope()
         try {
-            val catalog = desktopRepository.loadWithPlaylists(key.first, token, key.second)
+            val catalog = desktopRepository.loadWithPlaylists(key.first, token, key.second, key.third)
             check(key == playlistScope()) { "O computador conectado mudou. Atualize a biblioteca." }
             playlistLibrary = catalog.playlists?.let { key to it }
             return catalog.albums

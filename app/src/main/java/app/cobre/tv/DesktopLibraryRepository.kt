@@ -78,6 +78,10 @@ class DesktopLibraryRepository(context: Context) {
     private val appContext = context.applicationContext
     private val coverCacheDir = java.io.File(appContext.cacheDir, "cobre-tv-covers").apply { mkdirs() }
     private val catalogCacheDir = java.io.File(appContext.noBackupFilesDir, "cobre-tv-catalog").apply { mkdirs() }
+    private data class CatalogKey(val origin: String, val owner: String, val grantId: String)
+    private data class CachedCatalog(val key: CatalogKey, val etag: String, val catalog: DesktopCatalog)
+    private val catalogTag = Regex("\"[0-9a-f]{64}\"")
+    @Volatile private var recentCatalog: CachedCatalog? = null
 
     /** Catálogo local por conta e computador; não guarda tokens, caminhos de arquivos nem URLs de mídia. */
     suspend fun loadCachedCatalog(origin: String, cacheOwner: String): List<DesktopAlbum>? = withContext(Dispatchers.IO) {
@@ -101,29 +105,37 @@ class DesktopLibraryRepository(context: Context) {
     }
 
     suspend fun load(origin: String, grantToken: String, cacheOwner: String = ""): List<DesktopAlbum> =
-        loadCatalog(origin, grantToken, cacheOwner, false).albums
+        loadCatalog(origin, grantToken, cacheOwner, false, null).albums
 
-    suspend fun loadWithPlaylists(origin: String, grantToken: String, cacheOwner: String): DesktopCatalog =
-        loadCatalog(origin, grantToken, cacheOwner, true)
+    suspend fun loadWithPlaylists(origin: String, grantToken: String, cacheOwner: String, grantId: String?): DesktopCatalog =
+        loadCatalog(origin, grantToken, cacheOwner, true, grantId)
 
-    private suspend fun loadCatalog(origin: String, grantToken: String, cacheOwner: String, includePlaylists: Boolean): DesktopCatalog = withContext(Dispatchers.IO) {
+    private suspend fun loadCatalog(origin: String, grantToken: String, cacheOwner: String, includePlaylists: Boolean, grantId: String?): DesktopCatalog = withContext(Dispatchers.IO) {
         require(grantToken.isNotBlank()) { "Autorize esta TV no Cobre Desktop antes de carregar a biblioteca." }
         val base = normalizeOrigin(origin)
+        val key = if (includePlaylists && grantId != null) CatalogKey(base, cacheOwner, grantId) else null
+        val cached = recentCatalog?.takeIf { it.key == key }
         val endpoint = Uri.parse(base).buildUpon().appendPath("v1").appendPath("library").apply {
             if (includePlaylists) appendQueryParameter("include", "playlists")
         }.build()
         val connection = (URL(endpoint.toString()).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
+            useCaches = false
             connectTimeout = 6_000
             readTimeout = 20_000
             requestMethod = "GET"
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Cache-Control", "no-store")
             setRequestProperty("Authorization", "Bearer $grantToken")
+            if (cached != null) setRequestProperty("If-None-Match", cached.etag)
         }
-        val catalog = try {
+        val (catalog, etag) = try {
             val status = connection.responseCode
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && cached != null) return@withContext cached.catalog
             if (status != HttpURLConnection.HTTP_OK) {
+                if (cached != null && (status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN)) {
+                    if (recentCatalog === cached) recentCatalog = null
+                }
                 val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val errorCode = runCatching { JSONObject(detail).optString("error") }.getOrDefault("")
                 throw IllegalStateException(when (status) {
@@ -150,8 +162,11 @@ class DesktopLibraryRepository(context: Context) {
                 }
                 output.toByteArray()
             }
-            parseCatalog(bytes)
+            parseCatalog(bytes) to connection.getHeaderField("ETag")
         } finally { connection.disconnect() }
+        if (key != null) {
+            recentCatalog = etag?.takeIf { catalogTag.matches(it) }?.let { CachedCatalog(key, it, catalog) }
+        }
         saveCatalog(base, cacheOwner, catalog.albums)
         catalog
     }
