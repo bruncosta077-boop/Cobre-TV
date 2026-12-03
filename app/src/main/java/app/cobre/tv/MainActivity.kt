@@ -339,6 +339,36 @@ private fun CobreTvContent(
     var artistInfo by remember { mutableStateOf<ArtistInfo?>(null) }
     var artistInfoLoading by remember { mutableStateOf(false) }
     var section by remember { mutableStateOf(TvSection.Albums) }
+    val collectionHost = idRepository.desktopHostId
+    val collectionGrant = idRepository.desktopGrantId
+    val shared = remember(serverAddress, accountEmail, collectionHost, collectionGrant) {
+        if (serverAddress.isNotBlank() && accountEmail.isNotBlank() && collectionHost != null && collectionGrant != null)
+            SharedCollection(context, "$serverAddress|$accountEmail|$collectionHost|$collectionGrant")
+        else null
+    }
+    LaunchedEffect(shared, sessionReady, section, shared?.requested) {
+        if (shared != null && sessionReady && collectionHost != null && collectionGrant != null) {
+            shared.sync({ idRepository.exchangeCollection(collectionHost, collectionGrant, it) })
+        }
+    }
+    LaunchedEffect(shared, sessionReady) {
+        if (shared == null || !sessionReady || collectionHost == null || collectionGrant == null) return@LaunchedEffect
+        fun handoffId(item: MediaItem?): Int? {
+            val extras = item?.mediaMetadata?.extras ?: return null
+            return extras.getInt(HANDOFF_SOURCE_ID, -1).takeIf { it >= 0 && extras.getString(HANDOFF_HOST) == collectionHost }
+        }
+        while (true) {
+            delay(12_000)
+            val current = handoffId(player.currentMediaItem)
+            val checkpoint = if (player.isPlaying && current != null) {
+                val count = player.mediaItemCount
+                val ids = if (count in 1..1000) (0 until count).mapNotNull { handoffId(player.getMediaItemAt(it)) } else emptyList()
+                CollectionPlayback(if (ids.size == count) ids else listOf(current),
+                    if (ids.size == count) player.currentMediaItemIndex else 0, player.currentPosition.coerceIn(0L, 604_800_000L))
+            } else null
+            shared.sync({ idRepository.exchangeCollection(collectionHost, collectionGrant, it) }, checkpoint)
+        }
+    }
     var trackIndex by remember { mutableIntStateOf(player.currentMediaItemIndex) }
     var lastOpenedAlbumId by remember { mutableStateOf<String?>(null) }
     var lastOpenedArtist by remember { mutableStateOf<String?>(null) }
@@ -524,7 +554,7 @@ private fun CobreTvContent(
         }
     }
 
-    fun playAlbum(album: DesktopAlbum, startIndex: Int = 0) {
+    fun playAlbum(album: DesktopAlbum, startIndex: Int = 0, positionMs: Long = 0L) {
         if (desktopAddress.isBlank() || idRepository.desktopGrantId == null) {
             connectionMessage = "Conecte e autorize o computador antes de reproduzir."
             connectionError = true
@@ -539,7 +569,7 @@ private fun CobreTvContent(
                 CobrePlaybackService.updateAuthorization(grant.token)
                 val items = album.tracks.map(::mediaItemFor)
                 val firstIndex = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
-                player.setMediaItems(items, firstIndex, 0L)
+                player.setMediaItems(items, firstIndex, positionMs.coerceAtLeast(0))
                 trackIndex = firstIndex
                 player.prepare()
                 player.play()
@@ -939,6 +969,29 @@ private fun CobreTvContent(
                     )
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         when {
+                            section == TvSection.Collection && !showNowPlaying -> if (shared == null) {
+                                TvEmptyLibrary("Conecte a TV à biblioteca do Desktop para usar a coleção.", false, busy,
+                                    sessionReady, onOpenConnections = { showConnectionsDialog = true })
+                            } else {
+                                val available = remember(albums) { albums.flatMap { it.tracks }.associateBy(DesktopTrack::id) }
+                                val displayTracks = remember(available) { available.values.map { CollectionTrack(it.id, it.title, it.artist) } }
+                                val displayAlbums = remember(albums) { albums.mapNotNull { album ->
+                                    album.tracks.firstOrNull()?.albumEditionId?.let { edition ->
+                                        CollectionAlbum(edition, album.title, album.artist, album.tracks.map(DesktopTrack::id))
+                                    }
+                                }.distinctBy(CollectionAlbum::id) }
+                                val copies = desktopPlaylists?.entries.orEmpty().map {
+                                    CollectionPlaylist(it.id, it.name, it.tracks.map(DesktopTrack::id))
+                                }
+                                SharedCollectionScreen(shared, displayTracks, displayAlbums, copies, onPlay = { ids, index, position ->
+                                    if (available[ids.getOrNull(index)] != null) {
+                                        setShuffle(false)
+                                        val queue = ids.mapNotNull(available::get)
+                                        playAlbum(DesktopAlbum("shared-collection", "Coleção", "", queue),
+                                            ids.take(index).count(available::containsKey), position)
+                                    }
+                                }, onClose = { section = TvSection.Albums })
+                            }
                             section == TvSection.Playlists && viewingArtist == null -> TvPlaylistsScreen(
                                 playlists = desktopPlaylists,
                                 selectedId = viewingPlaylist,

@@ -100,7 +100,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class TvSection { Albums, Artists, Favorites, Playlists, Discover, Replay }
+internal enum class TvSection { Albums, Artists, Favorites, Playlists, Collection, Discover, Replay }
 private enum class AlbumSort(val label: String) { Artist("Artista"), Year("Ano"), Title("A–Z"), Decade("Décadas") }
 
 internal data class TvQueueEntry(val title: String, val artist: String, val album: String, val isCurrent: Boolean)
@@ -143,6 +143,7 @@ internal fun TvSidebar(
         SidebarItem(TvIcon.Artists, "Artistas", section == TvSection.Artists, modifier = if (section == TvSection.Artists) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Artists) }
         SidebarItem(TvIcon.Star, "Favoritos", section == TvSection.Favorites, modifier = if (section == TvSection.Favorites) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Favorites) }
         SidebarItem(TvIcon.Playlist, "Playlists", section == TvSection.Playlists, modifier = if (section == TvSection.Playlists) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Playlists) }
+        SidebarItem(TvIcon.Star, "Coleção Cobre ID", section == TvSection.Collection, modifier = if (section == TvSection.Collection) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Collection) }
         SidebarItem(TvIcon.Replay, "Cobre Replay", section == TvSection.Replay, modifier = if (section == TvSection.Replay) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Replay) }
         SidebarItem(TvIcon.Albums, "Descobrir", section == TvSection.Discover, modifier = if (section == TvSection.Discover) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Discover) }
 

@@ -1,3 +1,9 @@
+## 0.31.0-rc.1 — Coleção Cobre ID
+
+- Na navegação lateral, **Coleção Cobre ID** reúne favoritos de álbuns e faixas, ouvidos recentes e a opção **Continuar ouvindo**.
+- As playlists da conta podem ser criadas, editadas e reordenadas com o controle. As alterações aguardam em fila se a TV estiver offline.
+- O recurso exige uma biblioteca autorizada do Desktop 3.32.0 e Cobre Server 1.9.0.
+
 ## 0.30.0-rc.1 — atualização incremental da biblioteca
 
 - Ao atualizar a biblioteca, a TV aplica as mudanças nas faixas e playlists já carregadas de um Desktop 3.31.0 ou superior.

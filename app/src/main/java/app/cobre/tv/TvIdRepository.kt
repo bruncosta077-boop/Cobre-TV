@@ -37,6 +37,12 @@ class TvIdRepository(context: Context) {
     val desktopGrantId: String? get() = prefs.getString("desktop_grant_id", null)
     val desktopGrantToken: String? get() = readSecret("desktop_grant_token")
 
+    internal suspend fun exchangeCollection(host: String, grant: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        check(isConnected && desktopHostId == host && desktopGrantId == grant) { "Conecte a biblioteca à Conta Cobre." }
+        ensureConnectSession()
+        request("/v1/collection", "POST", body.put("hostId", host).put("grantId", grant), authorize = true)
+    }
+
     fun saveServerUrl(raw: String) {
         val normalized = normalizeUrl(raw)
         prefs.edit().putString("server_url", normalized).apply()
