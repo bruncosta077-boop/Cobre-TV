@@ -53,6 +53,7 @@ class CobrePlaybackService : MediaSessionService() {
             .setReadTimeoutMs(120_000)
             .setTransferListener(streamMetrics)
         val idRepository = TvIdRepository(this)
+        val desktopLibrary = DesktopLibraryRepository(this)
         idRepository.desktopGrantToken?.let(::setAuthorization)
         player = buildPlayer(TvAudioDspConfig.load(this))
         val openApp = PendingIntent.getActivity(
@@ -70,6 +71,23 @@ class CobrePlaybackService : MediaSessionService() {
                 player = { player },
                 account = { if (idRepository.isConnected) idRepository.serverUrl to idRepository.savedEmail else null },
                 exchange = idRepository::exchangeConnectPlayback,
+                library = {
+                    val host = idRepository.desktopHostId
+                    val grant = idRepository.desktopGrantId
+                    val address = idRepository.desktopOrigin
+                    if (host == null || grant == null || address.isBlank()) null else HandoffLibrary(host, grant, address)
+                },
+                resolveQueue = resolve@{ library, queue ->
+                    val grant = idRepository.refreshDesktopGrant()
+                    setAuthorization(grant.token)
+                    val email = idRepository.savedEmail
+                    val entries = desktopLibrary.load(library.origin, grant.token, email)
+                        .flatMap(DesktopAlbum::tracks).associateBy(DesktopTrack::id)
+                    queue.trackIds.map { id ->
+                        val track = entries[id] ?: return@resolve emptyList()
+                        desktopLibrary.mediaItem(library.origin, track, library.id, email)
+                    }
+                },
             )
         }
         serviceScope.launch {

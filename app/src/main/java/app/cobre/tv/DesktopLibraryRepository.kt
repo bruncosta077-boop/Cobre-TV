@@ -60,6 +60,17 @@ enum class CoverSize(val maxPixels: Int) { Thumb(320), Full(700) }
 
 /** Loads metadata and stream URLs directly from a paired Desktop. The Cobre Server never carries audio. */
 class DesktopLibraryRepository(context: Context) {
+    fun mediaItem(origin: String, track: DesktopTrack, hostId: String?, email: String): androidx.media3.common.MediaItem =
+        androidx.media3.common.MediaItem.Builder().setMediaId(track.id.toString()).setUri(streamUri(origin, track.id))
+            .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
+                .setAlbumArtist(track.albumArtist).setAlbumTitle(track.album)
+                .setTrackNumber(track.trackNumber.takeIf { it > 0 }).setDiscNumber(track.discNumber.takeIf { it > 0 })
+                .setExtras(android.os.Bundle().apply {
+                    putString(TV_RESUME_SCOPE_KEY, tvResumeScope(hostId, email))
+                    putString(HANDOFF_HOST, hostId)
+                    putInt(HANDOFF_SOURCE_ID, track.id)
+                }).build()).build()
+
     private val appContext = context.applicationContext
     private val coverCacheDir = java.io.File(appContext.cacheDir, "cobre-tv-covers").apply { mkdirs() }
     private val catalogCacheDir = java.io.File(appContext.noBackupFilesDir, "cobre-tv-catalog").apply { mkdirs() }

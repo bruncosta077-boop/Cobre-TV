@@ -301,6 +301,7 @@ private fun CobreTvContent(
     var busy by remember { mutableStateOf(false) }
     var showConnectionsDialog by remember { mutableStateOf(false) }
     var settingsCategory by remember { mutableStateOf("Conta") }
+    var showConnectHandoff by remember { mutableStateOf(false) }
     var audioDspConfig by remember { mutableStateOf(TvAudioDspConfig.load(context)) }
     var selectedEqBand by remember { mutableIntStateOf(0) }
     var audioDspMessage by remember { mutableStateOf("") }
@@ -496,14 +497,8 @@ private fun CobreTvContent(
     }
 
     val libraryScope = tvResumeScope(idRepository.desktopHostId, accountEmail)
-    fun mediaItemFor(track: DesktopTrack): MediaItem = MediaItem.Builder()
-        .setMediaId(track.id.toString())
-        .setUri(desktopRepository.streamUri(desktopAddress, track.id))
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
-            .setAlbumArtist(track.albumArtist).setAlbumTitle(track.album)
-            .setTrackNumber(track.trackNumber.takeIf { it > 0 }).setDiscNumber(track.discNumber.takeIf { it > 0 })
-            .setExtras(android.os.Bundle().apply { putString(TV_RESUME_SCOPE_KEY, libraryScope) }).build())
-        .build()
+    fun mediaItemFor(track: DesktopTrack): MediaItem =
+        desktopRepository.mediaItem(desktopAddress, track, idRepository.desktopHostId, accountEmail)
 
     fun playAlbum(album: DesktopAlbum, startIndex: Int = 0) {
         if (desktopAddress.isBlank() || idRepository.desktopGrantId == null) {
@@ -1277,6 +1272,13 @@ private fun CobreTvContent(
                         }
 
                         if (settingsCategory == "Conta") {
+                        if (accountEmail.isNotBlank()) ConnectionSection("", "Cobre Connect", icon = TvIcon.Computer) {
+                            TvButton(if (showConnectHandoff) "Fechar transferência" else "Transferir reprodução",
+                                onClick = { showConnectHandoff = !showConnectHandoff }, compact = true, icon = TvIcon.NowPlaying)
+                            if (showConnectHandoff) ConnectHandoffPanel(idRepository::connectDevices, idRepository::sendHandoff) { label, enabled, action ->
+                                TvButton(label, enabled = enabled, onClick = action, compact = true)
+                            }
+                        }
                         Text("O áudio vai direto do Desktop para a TV. O Server coordena conta e autorização.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
 
                         ConnectionSection("1", "Cobre Server") {
@@ -1393,7 +1395,7 @@ private fun CobreTvContent(
                                 }
                             }
                             ConnectionSection("", "Novidades desta versão", icon = TvIcon.Replay) {
-                                Text("Coletâneas ficam juntas, os discos tocam na ordem e as edições são separadas. A fila é retomada na biblioteca do computador e da conta que estavam em uso.", color = TextPrimary)
+                                Text("Mova a fila e a posição da faixa entre a TV, o celular e o computador. Abra Preferências → Conta → Cobre Connect.", color = TextPrimary)
                                 TvButton("Ver versões", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } }, compact = true, icon = TvIcon.Refresh)
                             }
                         }

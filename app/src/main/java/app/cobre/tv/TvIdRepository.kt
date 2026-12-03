@@ -174,6 +174,20 @@ class TvIdRepository(context: Context) {
         request("/v1/connect/receiver", "POST", body, authorize = true)
     }
 
+    private suspend fun ensureConnectSession() {
+        if (accessToken.isNullOrBlank() || accessTokenExpiresAt <= System.currentTimeMillis() + 60_000L) restoreSession()
+    }
+
+    internal suspend fun connectDevices(): List<ConnectDevice> = withContext(Dispatchers.IO) {
+        ensureConnectSession()
+        parseConnectDevices(request("/v1/devices", "GET", null, authorize = true))
+    }
+
+    internal suspend fun sendHandoff(from: String, to: String): String = withContext(Dispatchers.IO) {
+        ensureConnectSession()
+        request("/v1/connect/handoff", "POST", JSONObject().put("from", from).put("to", to), authorize = true).getString("id")
+    }
+
     suspend fun sendPresence(
         measurement: TvStreamMeasurement?,
         title: String = "",

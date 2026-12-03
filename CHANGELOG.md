@@ -1,3 +1,9 @@
+## 0.25.0-rc.1 — troca de aparelho pelo Cobre Connect
+
+- Em Preferências → Conta → Cobre Connect, envie ou traga a fila e a posição da faixa entre aparelhos ligados à mesma biblioteca.
+- A origem continua tocando enquanto a TV prepara a faixa. Se a preparação falha, a TV mantém a sessão anterior.
+- O Connect tenta restabelecer a ligação após oscilações e requer o Server 1.8.0 para transferências.
+
 ## 0.24.0-rc.1 — biblioteca por edição e disco
 
 - Coletâneas usam o artista do álbum. Discos múltiplos tocam na ordem correta e reedições em pastas diferentes aparecem separadas.
