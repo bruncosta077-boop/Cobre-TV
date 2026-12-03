@@ -60,6 +60,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -101,7 +104,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class TvSection { Albums, Artists, Favorites, Playlists, Collection, Discover, Replay }
-private enum class AlbumSort(val label: String) { Artist("Artista"), Year("Ano"), Title("A–Z"), Decade("Décadas") }
+internal enum class AlbumSort(val label: String) { Artist("Artista"), Year("Ano"), Title("A–Z"), Decade("Décadas") }
 
 internal data class TvQueueEntry(val title: String, val artist: String, val album: String, val isCurrent: Boolean)
 
@@ -113,7 +116,7 @@ internal fun plural(count: Int, one: String, many: String): String = "$count ${i
 @Composable
 internal fun RequestFocusOnShow(requester: FocusRequester, key: Any? = Unit) {
     LaunchedEffect(key) {
-        delay(80)
+        withFrameNanos { }
         runCatching { requester.requestFocus() }
     }
 }
@@ -185,14 +188,16 @@ internal fun TvCover(
     thumbnail: Boolean = false,
 ) {
     val size = if (thumbnail) CoverSize.Thumb else CoverSize.Full
-    // Começa pela cópia em memória (sem "piscar") e só depois consulta disco/rede; sem token ainda usa o cache.
-    val bitmap by produceState<Bitmap?>(repository.peekCover(origin, trackId, size), trackId, origin, token, thumbnail) {
-        value = repository.loadCover(origin, trackId, token, size) ?: value
-    }
-    val image = remember(bitmap) { bitmap?.asImageBitmap() }
-    Box(modifier.clip(shape).background(PanelHi), contentAlignment = Alignment.Center) {
-        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Text(fallback.take(1).uppercase(), color = Muted, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    key(origin, trackId, size) {
+        val cached = remember { repository.peekCover(origin, trackId, size) }
+        val bitmap by produceState(cached, token, repository) {
+            if (value == null) value = repository.loadCover(origin, trackId, token, size)
+        }
+        val image = remember(bitmap) { bitmap?.asImageBitmap() }
+        Box(modifier.clip(shape).background(PanelHi), contentAlignment = Alignment.Center) {
+            if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Text(fallback.take(1).uppercase(), color = Muted, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -212,9 +217,8 @@ private fun CoverGridItem(
     val requester = remember { FocusRequester() }
     LaunchedEffect(restoreFocus) {
         if (restoreFocus) {
-            delay(80)
-            runCatching { requester.requestFocus() }
-            onFocusRestored()
+            withFrameNanos { }
+            if (runCatching { requester.requestFocus() }.isSuccess) onFocusRestored()
         }
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -260,6 +264,7 @@ internal fun TvAlbumsScreen(
     dailyAlbum: DesktopAlbum? = null,
     onPlayDailyAlbum: () -> Unit = {},
     onNavigateSidebar: () -> Unit = {},
+    contentEntry: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
     var filterFocused by remember { mutableStateOf(false) }
@@ -280,8 +285,11 @@ internal fun TvAlbumsScreen(
         if (optionsOpen) optionsOpen = false else { searchOpen = false; query = "" }
     }
     var sort by rememberSaveable { mutableStateOf(AlbumSort.Artist) }
-    var genreFilter by remember(albums) { mutableStateOf("Todos") }
-    val genres = remember(albums) { listOf("Todos") + albums.flatMap { it.tracks }.map { it.genre.trim() }.filter(String::isNotBlank).distinctBy { it.lowercase() }.sortedBy { it.lowercase() } }
+    var genreFilter by rememberSaveable { mutableStateOf("Todos") }
+    val catalog by produceState<TvBrowseIndex?>(null, albums) {
+        value = withContext(Dispatchers.Default) { TvBrowseIndex(albums) }
+    }
+    val genres = catalog?.genres ?: listOf("Todos")
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(searchOpen) {
         if (searchOpen) {
@@ -289,32 +297,24 @@ internal fun TvAlbumsScreen(
             runCatching { searchFocus.requestFocus() }
         }
     }
-    val searchIndex = remember(albums) {
-        albums.map { album ->
-            album to (listOf(album.title, album.artist) + album.tracks.flatMap { listOf(it.title, it.genre) }).joinToString(" ").lowercase()
-        }
+    val matches by produceState<TvBrowseResult?>(null, albums, catalog, query, sort, genreFilter) {
+        val index = catalog?.takeIf { it.source === albums } ?: return@produceState
+        if (query.isNotBlank()) delay(100)
+        value = withContext(Dispatchers.Default) { index.find(query, sort, genreFilter) }
     }
-    val visibleAlbums by produceState(initialValue = albums, searchIndex, query, sort, genreFilter) {
-        val needle = query.trim().lowercase()
-        value = withContext(Dispatchers.Default) {
-            val matching = searchIndex.filter { (album, searchable) ->
-                (needle.isBlank() || searchable.contains(needle)) &&
-                    (genreFilter == "Todos" || album.tracks.any { it.genre.equals(genreFilter, ignoreCase = true) })
-            }.map { it.first }
-            when (sort) {
-                AlbumSort.Artist -> matching.sortedWith(compareBy<DesktopAlbum> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
-                AlbumSort.Year -> matching.sortedWith(compareByDescending<DesktopAlbum> { albumYear(it) ?: 0 }.thenBy { it.artist.lowercase() }.thenBy { it.title.lowercase() })
-                AlbumSort.Title -> matching.sortedBy { it.title.lowercase() }
-                AlbumSort.Decade -> matching.sortedWith(compareBy<DesktopAlbum> { albumYear(it) ?: Int.MAX_VALUE }.thenBy { it.artist.lowercase() })
-            }
-        }
-    }
-    val decadeGroups = remember(visibleAlbums, sort) {
-        if (sort == AlbumSort.Decade) visibleAlbums.groupBy { album -> albumYear(album)?.let { "${it / 10 * 10}s" } ?: "Sem ano" }
-            .toSortedMap(compareBy<String> { it == "Sem ano" }.thenByDescending { it.removeSuffix("s").toIntOrNull() ?: 0 })
-        else emptyMap()
-    }
+    val visibleAlbums = matches?.albums ?: albums
+    val decadeGroups = matches?.decades.orEmpty()
     val decadeListState = rememberLazyListState()
+    LaunchedEffect(restoreAlbumId, matches, sort) {
+        val id = restoreAlbumId ?: return@LaunchedEffect
+        if (sort == AlbumSort.Decade) {
+            val row = decadeGroups.values.indexOfFirst { group -> group.any { it.id == id } }
+            if (row >= 0 && decadeListState.layoutInfo.visibleItemsInfo.none { it.index == row }) decadeListState.scrollToItem(row)
+        } else {
+            val target = visibleAlbums.indexOfFirst { it.id == id }
+            if (target >= 0 && gridState.layoutInfo.visibleItemsInfo.none { it.index == target }) gridState.scrollToItem(target)
+        }
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
     val columns = (maxWidth / (136.dp + 12.dp)).toInt().coerceAtLeast(1)
     Column(Modifier.fillMaxSize()) {
@@ -395,12 +395,24 @@ internal fun TvAlbumsScreen(
             contentPadding = PaddingValues(top = 14.dp, bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            decadeGroups.forEach { (decade, groupedAlbums) ->
+            decadeGroups.entries.forEachIndexed { rowIndex, (decade, groupedAlbums) ->
                 item(key = "time-$decade") {
                     Column {
                         Text(decade, color = Copper2, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            listItems(groupedAlbums, key = { it.id }) { album ->
+                        val restoreIndex = remember(groupedAlbums, restoreAlbumId) {
+                            groupedAlbums.indexOfFirst { it.id == restoreAlbumId }
+                        }
+                        val rowState = rememberLazyListState(restoreIndex.coerceAtLeast(0))
+                        LaunchedEffect(restoreIndex) {
+                            if (restoreIndex >= 0 && rowState.layoutInfo.visibleItemsInfo.none { it.index == restoreIndex }) {
+                                rowState.scrollToItem(restoreIndex)
+                            }
+                        }
+                        LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            listItemsIndexed(groupedAlbums, key = { _, album -> album.id }) { index, album ->
+                                val entry by remember(index, rowIndex, rowState) {
+                                    derivedStateOf { decadeListState.firstVisibleItemIndex == rowIndex && rowState.firstVisibleItemIndex == index }
+                                }
                                 CoverGridItem(
                                     trackId = album.coverTrackId,
                                     title = album.title,
@@ -409,6 +421,7 @@ internal fun TvAlbumsScreen(
                                     restoreFocus = album.id == restoreAlbumId,
                                     onFocusRestored = onFocusRestored,
                                     onClick = { onOpen(album) },
+                                    modifier = if (contentEntry != null && entry) Modifier.focusRequester(contentEntry) else Modifier,
                                 )
                             }
                         }
@@ -424,6 +437,7 @@ internal fun TvAlbumsScreen(
             modifier = Modifier.weight(1f).fillMaxWidth().focusGroup(),
         ) {
             itemsIndexed(visibleAlbums, key = { _, album -> album.id }) { index, album ->
+                val entry by remember(index, gridState) { derivedStateOf { index == gridState.firstVisibleItemIndex } }
                 val year = albumYear(album)
                 CoverGridItem(
                     trackId = album.coverTrackId,
@@ -433,7 +447,8 @@ internal fun TvAlbumsScreen(
                     restoreFocus = album.id == restoreAlbumId,
                     onFocusRestored = onFocusRestored,
                     onClick = { onOpen(album) },
-                    modifier = Modifier.onPreviewKeyEvent { event ->
+                    modifier = (if (contentEntry != null && entry) Modifier.focusRequester(contentEntry) else Modifier)
+                        .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) false
                         else when {
                             event.key == Key.DirectionLeft && index % columns == 0 -> { navigateSidebar(); true }
@@ -1240,12 +1255,18 @@ internal fun TvLyricsPanel(lyrics: TvLyrics?, loading: Boolean, positionMs: () -
 
 @Composable
 internal fun TvVinylRecord(cover: Bitmap?, playing: Boolean, modifier: Modifier = Modifier) {
-    val angle = if (playing) {
-        val transition = rememberInfiniteTransition(label = "vinyl-rotation")
-        transition.animateFloat(0f, 360f, infiniteRepeatable(tween(7_000, easing = LinearEasing)), label = "vinyl-angle").value
-    } else 0f
+    val animate = tvMotionEnabled()
+    val rotation = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(playing, animate) {
+        if (playing && animate) {
+            while (true) {
+                rotation.animateTo(360f, tween(((360f - rotation.value) / 360f * 7_000).toInt().coerceAtLeast(1), easing = LinearEasing))
+                rotation.snapTo(0f)
+            }
+        }
+    }
     val image = remember(cover) { cover?.asImageBitmap() }
-    Box(modifier.graphicsLayer(rotationZ = angle).clip(CircleShape).background(Color(0xFF171615)), contentAlignment = Alignment.Center) {
+    Box(modifier.graphicsLayer { rotationZ = rotation.value }.clip(CircleShape).background(Color(0xFF171615)), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
             val max = size.minDimension / 2f
@@ -1262,17 +1283,16 @@ internal fun TvVinylRecord(cover: Bitmap?, playing: Boolean, modifier: Modifier 
 
 @Composable
 internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?, accent: Color) {
-    val transition = rememberInfiniteTransition(label = "ambient-artwork")
-    val horizontal by transition.animateFloat(
-        initialValue = -20f, targetValue = 20f,
-        animationSpec = infiniteRepeatable(tween(32_000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "ambient-x",
-    )
-    val vertical by transition.animateFloat(
-        initialValue = 14f, targetValue = -14f,
-        animationSpec = infiniteRepeatable(tween(27_000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "ambient-y",
-    )
+    val animate = tvMotionEnabled()
+    val drift = if (animate) {
+        val transition = rememberInfiniteTransition(label = "ambient-artwork")
+        transition.animateFloat(-1f, 1f, infiniteRepeatable(tween(32_000), RepeatMode.Reverse), label = "ambient-drift")
+    } else null
+    val ambientMotion = Modifier.graphicsLayer {
+        val progress = drift?.value ?: 0f
+        translationX = 20f * progress
+        translationY = -14f * progress
+    }
     val image = remember(cover) { cover?.asImageBitmap() }
     val ambientBackground = tvBackdrop(LocalTvBackground.current, accent)
     Box(Modifier.fillMaxSize().background(ambientBackground), contentAlignment = Alignment.Center) {
@@ -1284,12 +1304,12 @@ internal fun TvAmbientScreen(title: String, artist: String, cover: Bitmap?, acce
         if (image != null) {
             Image(
                 image, "Capa em modo ambiente",
-                Modifier.size(300.dp).graphicsLayer { translationX = horizontal; translationY = vertical; scaleX = 1.025f; scaleY = 1.025f }
+                Modifier.size(300.dp).then(ambientMotion)
                     .clip(RoundedCornerShape(20.dp)),
                 contentScale = ContentScale.Crop,
             )
         } else {
-            TvVinylRecord(null, playing = true, modifier = Modifier.size(220.dp).graphicsLayer { translationX = horizontal; translationY = vertical })
+            TvVinylRecord(null, playing = true, modifier = Modifier.size(220.dp).then(ambientMotion))
         }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 20.dp)) {
             Text(title.ifBlank { "Em reprodução" }, color = TextPrimary.copy(alpha = .86f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

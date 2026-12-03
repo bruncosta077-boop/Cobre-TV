@@ -1,3 +1,9 @@
+## 0.33.0-rc.1 — Fluidez e navegação
+
+- A grade guarda filtros, ordenação, posição e foco quando você abre um álbum e volta com o controle.
+- Busca, ordenação e agrupamento por décadas são preparados em segundo plano.
+- O foco reage com um movimento curto. O vinil e o modo ambiente respeitam o ajuste de animações do Android.
+
 ## 0.32.0-rc.1 — Conexão e reprodução
 
 - Recupera a reprodução do Desktop após falhas temporárias com novas tentativas na mesma faixa e posição.

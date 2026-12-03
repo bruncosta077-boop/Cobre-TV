@@ -78,6 +78,30 @@ internal val OnAccent: Color get() = if (Copper.luminance() > 0.55f) Color(0xFF1
 // ---------------------------------------------------------------------------------------------
 // Foco do controle remoto: escala suave + anel claro. Funciona com qualquer forma (círculo, cartão…).
 // ---------------------------------------------------------------------------------------------
+@Composable
+internal fun tvMotionEnabled(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(context) {
+        runCatching { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }
+            .getOrDefault(1f) > 0f
+    }
+}
+
+internal fun Modifier.tvPanelMotion(destination: Any?): Modifier = composed {
+    val enabled = tvMotionEnabled()
+    val progress = remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(destination, enabled) {
+        if (enabled) {
+            progress.snapTo(.92f)
+            progress.animateTo(1f, tween(150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        } else progress.snapTo(1f)
+    }
+    graphicsLayer {
+        alpha = progress.value
+        translationX = (1f - progress.value) * 56.dp.toPx()
+    }
+}
+
 internal fun Modifier.tvClickable(
     shape: Shape,
     enabled: Boolean = true,
@@ -86,7 +110,11 @@ internal fun Modifier.tvClickable(
     onClick: () -> Unit,
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) focusedScale else 1f, tween(120), label = "tv-focus-scale")
+    val animate = tvMotionEnabled()
+    val scale by animateFloatAsState(if (focused) focusedScale.coerceAtMost(1.045f) else 1f,
+        if (animate) tween(105, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(),
+        label = "tv-focus-scale",
+    )
     val interaction = remember { MutableInteractionSource() }
     this
         .graphicsLayer { scaleX = scale; scaleY = scale }
