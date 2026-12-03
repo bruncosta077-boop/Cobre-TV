@@ -1,3 +1,10 @@
+## 0.34.0-rc.1 — Visuais dos álbuns
+
+- Em **Configurações → Aparência → Visual dos álbuns**, escolha capas redondas, capas quadradas ou um carrossel de discos.
+- Em **Discos**, use as setas para deslizar pelas capas e OK para abrir o álbum. Voltar recupera a seleção.
+- O visual vale para Álbuns, Favoritos e Descobrir. A escolha é salva na TV e incluída no backup de preferências.
+- O carrossel carrega miniaturas próximas da seleção e respeita a redução de movimento.
+
 ## 0.33.0-rc.1 — Fluidez e navegação
 
 - A grade guarda filtros, ordenação, posição e foco quando você abre um álbum e volta com o controle.

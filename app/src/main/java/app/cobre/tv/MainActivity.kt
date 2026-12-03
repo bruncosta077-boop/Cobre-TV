@@ -287,6 +287,11 @@ private fun CobreTvContent(
     val favoritesPrefs = remember(context) { context.getSharedPreferences("cobre-tv-favorites", android.content.Context.MODE_PRIVATE) }
     val settingsPrefs = remember(context) { context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE) }
     val listeningHistory = remember(context) { TvListeningHistory(context) }
+    var albumLayout by remember(settingsPrefs) { mutableStateOf(TvAlbumLayout.fromKey(settingsPrefs.getString("album-layout", null))) }
+    fun setAlbumLayout(layout: TvAlbumLayout) {
+        albumLayout = layout
+        settingsPrefs.edit().putString("album-layout", layout.key).apply()
+    }
 
     var serverAddress by remember { mutableStateOf(idRepository.serverUrl) }
     var desktopAddress by remember { mutableStateOf(idRepository.desktopOrigin) }
@@ -404,6 +409,7 @@ private fun CobreTvContent(
                 .put("lightTheme", isLight)
                 .put("albumBackdrop", backgroundMode == "album")
                 .put("backgroundMode", backgroundMode)
+                .put("albumLayout", albumLayout.key)
                 .put("accentMode", accentMode)
                 .put("fontScalePercent", (fontScale * 100f).toInt())
                 .put("fontFamily", fontFamilyKey)
@@ -451,6 +457,7 @@ private fun CobreTvContent(
                 onTextColor(restoredTextColor)
                 val restoredBackground = backup.optString("backgroundMode", if (backup.optBoolean("albumBackdrop", false)) "album" else "copper")
                 onBackground(restoredBackground.takeIf { value -> TvBackgroundChoices.any { it.first == value } } ?: "copper")
+                setAlbumLayout(TvAlbumLayout.fromKey(backup.optString("albumLayout", albumLayout.key)))
                 val restoredAccent = backup.optString("accentMode", accentMode)
                 onAccent(restoredAccent.takeIf { value -> TvAccentChoices.any { it.first == value } } ?: "album")
                 lookupLyrics = backup.optBoolean("lyricsOnline", true)
@@ -1080,6 +1087,7 @@ private fun CobreTvContent(
                                 onPlayDailyAlbum = { dailyAlbum?.let { setShuffle(false); playAlbum(it) } },
                                 onNavigateSidebar = { navigationFocus.requestFocus() },
                                 contentEntry = contentEntry,
+                                albumLayout = albumLayout,
                             ) }
                             section == TvSection.Favorites -> browseState.SaveableStateProvider("favorites") { TvAlbumsScreen(
                                 albums = favoriteAlbums,
@@ -1098,6 +1106,7 @@ private fun CobreTvContent(
                                 onRefresh = {},
                                 onNavigateSidebar = { navigationFocus.requestFocus() },
                                 contentEntry = contentEntry,
+                                albumLayout = albumLayout,
                                 headerTitle = "Favoritos",
                                 emptyMessage = "Marque a estrela de um álbum para guardá-lo aqui.",
                                 showActions = false,
@@ -1119,6 +1128,7 @@ private fun CobreTvContent(
                                 onRefresh = { refreshLibrary() },
                                 onNavigateSidebar = { navigationFocus.requestFocus() },
                                 contentEntry = contentEntry,
+                                albumLayout = albumLayout,
                             ) }
                         }
                     }
@@ -1203,6 +1213,12 @@ private fun CobreTvContent(
                             Text("Tema", color = Muted, fontSize = 10.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TvButton(if (isLight) "Tema escuro" else "Tema claro", onToggleTheme, icon = TvIcon.Palette, compact = true)
+                            }
+                            Text("Visual dos álbuns", color = Muted, fontSize = 10.sp)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                lazyItems(TvAlbumLayout.entries, key = { it.key }) { layout ->
+                                    TvButton(layout.label, { setAlbumLayout(layout) }, compact = true, active = albumLayout == layout)
+                                }
                             }
                             Text("Fundo", color = Muted, fontSize = 10.sp)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

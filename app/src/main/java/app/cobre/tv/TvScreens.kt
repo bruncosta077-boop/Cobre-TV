@@ -213,6 +213,7 @@ private fun CoverGridItem(
     onFocusRestored: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    coverShape: Shape = CircleShape,
 ) {
     val requester = remember { FocusRequester() }
     LaunchedEffect(restoreFocus) {
@@ -223,8 +224,8 @@ private fun CoverGridItem(
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         TvCover(
-            trackId, title, origin, token, repository, CircleShape,
-            modifier.size(110.dp).semantics { contentDescription = "$title, $subtitle" }.focusRequester(requester).tvClickable(CircleShape, focusedScale = 1.04f, onClick = onClick),
+            trackId, title, origin, token, repository, coverShape,
+            modifier.size(110.dp).semantics { contentDescription = "$title, $subtitle" }.focusRequester(requester).tvClickable(coverShape, focusedScale = 1.04f, onClick = onClick),
             thumbnail = true,
         )
         Spacer(Modifier.height(10.dp))
@@ -265,6 +266,7 @@ internal fun TvAlbumsScreen(
     onPlayDailyAlbum: () -> Unit = {},
     onNavigateSidebar: () -> Unit = {},
     contentEntry: FocusRequester? = null,
+    albumLayout: TvAlbumLayout = TvAlbumLayout.Round,
     modifier: Modifier = Modifier,
 ) {
     var filterFocused by remember { mutableStateOf(false) }
@@ -305,7 +307,9 @@ internal fun TvAlbumsScreen(
     val visibleAlbums = matches?.albums ?: albums
     val decadeGroups = matches?.decades.orEmpty()
     val decadeListState = rememberLazyListState()
-    LaunchedEffect(restoreAlbumId, matches, sort) {
+    val coverShape = if (albumLayout == TvAlbumLayout.Square) RoundedCornerShape(10.dp) else CircleShape
+    LaunchedEffect(restoreAlbumId, matches, sort, albumLayout) {
+        if (albumLayout == TvAlbumLayout.Records) return@LaunchedEffect
         val id = restoreAlbumId ?: return@LaunchedEffect
         if (sort == AlbumSort.Decade) {
             val row = decadeGroups.values.indexOfFirst { group -> group.any { it.id == id } }
@@ -389,6 +393,21 @@ internal fun TvAlbumsScreen(
                     color = Muted, fontSize = 16.sp,
                 )
             }
+        } else if (albumLayout == TvAlbumLayout.Records && (matches == null || catalog?.source !== albums)) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Organizando álbuns…", color = Muted, fontSize = 14.sp)
+            }
+        } else if (albumLayout == TvAlbumLayout.Records) {
+            val ordered = remember(visibleAlbums, decadeGroups, sort) {
+                if (sort == AlbumSort.Decade && decadeGroups.isNotEmpty()) decadeGroups.values.flatten() else visibleAlbums
+            }
+            TvRecordCarousel(
+                albums = ordered, origin = origin, token = token, repository = repository,
+                restoreAlbumId = restoreAlbumId, onFocusRestored = onFocusRestored, onOpen = onOpen,
+                contentEntry = contentEntry, onNavigateSidebar = onNavigateSidebar,
+                onNavigateToolbar = if (showActions) ({ toolbarFocus.requestFocus(); Unit }) else null,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
         } else if (sort == AlbumSort.Decade) LazyColumn(
             state = decadeListState,
             modifier = Modifier.weight(1f).fillMaxWidth().focusGroup(),
@@ -421,6 +440,7 @@ internal fun TvAlbumsScreen(
                                     restoreFocus = album.id == restoreAlbumId,
                                     onFocusRestored = onFocusRestored,
                                     onClick = { onOpen(album) },
+                                    coverShape = coverShape,
                                     modifier = if (contentEntry != null && entry) Modifier.focusRequester(contentEntry) else Modifier,
                                 )
                             }
@@ -447,6 +467,7 @@ internal fun TvAlbumsScreen(
                     restoreFocus = album.id == restoreAlbumId,
                     onFocusRestored = onFocusRestored,
                     onClick = { onOpen(album) },
+                    coverShape = coverShape,
                     modifier = (if (contentEntry != null && entry) Modifier.focusRequester(contentEntry) else Modifier)
                         .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) false
