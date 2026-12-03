@@ -55,6 +55,10 @@ data class DesktopAlbum(val id: String, val title: String, val artist: String, v
     val coverTrackId: Int get() = tracks.first().id
 }
 
+data class DesktopPlaylist(val id: String, val name: String, val tracks: List<DesktopTrack>, val missing: Int)
+data class DesktopPlaylists(val entries: List<DesktopPlaylist>, val limited: Boolean)
+data class DesktopCatalog(val albums: List<DesktopAlbum>, val playlists: DesktopPlaylists?)
+
 /** Miniaturas (grade, ~118 dp) gastam ~4x menos memória que a capa grande (player, detalhe). */
 enum class CoverSize(val maxPixels: Int) { Thumb(320), Full(700) }
 
@@ -89,17 +93,25 @@ class DesktopLibraryRepository(context: Context) {
                 file.delete()
                 return@runCatching null
             }
-            parseCatalog(bytes)
+            parseCatalog(bytes).albums
         }.getOrElse {
             file.delete()
             null
         }
     }
 
-    suspend fun load(origin: String, grantToken: String, cacheOwner: String = ""): List<DesktopAlbum> = withContext(Dispatchers.IO) {
+    suspend fun load(origin: String, grantToken: String, cacheOwner: String = ""): List<DesktopAlbum> =
+        loadCatalog(origin, grantToken, cacheOwner, false).albums
+
+    suspend fun loadWithPlaylists(origin: String, grantToken: String, cacheOwner: String): DesktopCatalog =
+        loadCatalog(origin, grantToken, cacheOwner, true)
+
+    private suspend fun loadCatalog(origin: String, grantToken: String, cacheOwner: String, includePlaylists: Boolean): DesktopCatalog = withContext(Dispatchers.IO) {
         require(grantToken.isNotBlank()) { "Autorize esta TV no Cobre Desktop antes de carregar a biblioteca." }
         val base = normalizeOrigin(origin)
-        val endpoint = Uri.parse(base).buildUpon().appendPath("v1").appendPath("library").build()
+        val endpoint = Uri.parse(base).buildUpon().appendPath("v1").appendPath("library").apply {
+            if (includePlaylists) appendQueryParameter("include", "playlists")
+        }.build()
         val connection = (URL(endpoint.toString()).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = 6_000
@@ -109,7 +121,7 @@ class DesktopLibraryRepository(context: Context) {
             setRequestProperty("Cache-Control", "no-store")
             setRequestProperty("Authorization", "Bearer $grantToken")
         }
-        val tracks = try {
+        val catalog = try {
             val status = connection.responseCode
             if (status != HttpURLConnection.HTTP_OK) {
                 val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -140,13 +152,14 @@ class DesktopLibraryRepository(context: Context) {
             }
             parseCatalog(bytes)
         } finally { connection.disconnect() }
-        saveCatalog(base, cacheOwner, tracks)
-        tracks
+        saveCatalog(base, cacheOwner, catalog.albums)
+        catalog
     }
 
     /** Valida e agrupa no dispatcher de I/O, sem guardar os campos extras do JSON recebido. */
-    private fun parseCatalog(bytes: ByteArray): List<DesktopAlbum> {
-        val list = JSONObject(bytes.toString(Charsets.UTF_8)).optJSONArray("tracks")
+    private fun parseCatalog(bytes: ByteArray): DesktopCatalog {
+        val payload = JSONObject(bytes.toString(Charsets.UTF_8))
+        val list = payload.optJSONArray("tracks")
             ?: throw IllegalStateException("O Desktop retornou um catálogo inválido.")
         if (list.length() > MAX_CATALOG_TRACKS) throw IllegalStateException("O catálogo excede o limite seguro de faixas.")
         val tracks = ArrayList<DesktopTrack>(list.length())
@@ -177,7 +190,23 @@ class DesktopLibraryRepository(context: Context) {
                 albumEditionId = row.optString("albumEditionId", "").takeIf { it.matches(Regex("[a-f0-9]{64}")) },
             ))
         }
-        return groupCatalogAlbums(tracks)
+        val playlists = payload.optJSONArray("playlists")?.let { rows ->
+            val byId = tracks.associateBy(DesktopTrack::id)
+            val seen = HashSet<String>()
+            val entries = buildList {
+                for (index in 0 until minOf(rows.length(), 100)) {
+                    val row = rows.optJSONObject(index) ?: continue
+                    val id = row.optString("id", "")
+                    val name = row.optString("name", "").trim().take(120)
+                    val ids = row.optJSONArray("trackIds") ?: continue
+                    if (id.isBlank() || name.isBlank() || !seen.add(id)) continue
+                    val members = (0 until minOf(ids.length(), 2_000)).mapNotNull { byId[ids.optInt(it, -1)] }
+                    add(DesktopPlaylist(id, name, members, row.optInt("missing").coerceAtLeast(0)))
+                }
+            }
+            DesktopPlaylists(entries, payload.optBoolean("playlistsLimited"))
+        }
+        return DesktopCatalog(groupCatalogAlbums(tracks), playlists)
     }
 
     private fun saveCatalog(origin: String, cacheOwner: String, albums: List<DesktopAlbum>) {

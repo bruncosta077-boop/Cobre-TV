@@ -100,7 +100,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class TvSection { Albums, Artists, Favorites, Discover, Replay }
+internal enum class TvSection { Albums, Artists, Favorites, Playlists, Discover, Replay }
 private enum class AlbumSort(val label: String) { Artist("Artista"), Year("Ano"), Title("A–Z"), Decade("Décadas") }
 
 internal data class TvQueueEntry(val title: String, val artist: String, val album: String, val isCurrent: Boolean)
@@ -142,6 +142,7 @@ internal fun TvSidebar(
         SidebarItem(TvIcon.Albums, "Álbuns", section == TvSection.Albums, modifier = if (section == TvSection.Albums) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Albums) }
         SidebarItem(TvIcon.Artists, "Artistas", section == TvSection.Artists, modifier = if (section == TvSection.Artists) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Artists) }
         SidebarItem(TvIcon.Star, "Favoritos", section == TvSection.Favorites, modifier = if (section == TvSection.Favorites) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Favorites) }
+        SidebarItem(TvIcon.Playlist, "Playlists", section == TvSection.Playlists, modifier = if (section == TvSection.Playlists) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Playlists) }
         SidebarItem(TvIcon.Replay, "Cobre Replay", section == TvSection.Replay, modifier = if (section == TvSection.Replay) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Replay) }
         SidebarItem(TvIcon.Albums, "Descobrir", section == TvSection.Discover, modifier = if (section == TvSection.Discover) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Discover) }
 
@@ -672,6 +673,89 @@ internal fun TvTrackRow(number: Int, track: DesktopTrack, subtitle: String, isCu
         val format = track.format.trim().uppercase()
         if (format.isNotBlank()) Text(format, color = Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
         Text(formatTrackDuration(track.durationSeconds), color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+internal fun TvPlaylistsScreen(
+    playlists: DesktopPlaylists?,
+    selectedId: String?,
+    currentTrackId: Int?,
+    busy: Boolean,
+    canRefresh: Boolean,
+    connectionError: String?,
+    onSelect: (String?) -> Unit,
+    onRefresh: () -> Unit,
+    onPlay: (DesktopPlaylist, Int) -> Unit,
+) {
+    val entries = playlists?.entries.orEmpty()
+    val selected = entries.firstOrNull { it.id == selectedId }
+    val selectedListFocus = remember { FocusRequester() }
+    val detailFocus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    var lastSelected by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(selectedId, entries) {
+        if (selectedId == null && lastSelected != null) {
+            val index = entries.indexOfFirst { it.id == lastSelected }
+            if (index >= 0) {
+                listState.scrollToItem(index)
+                delay(80)
+                runCatching { selectedListFocus.requestFocus() }
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selected != null) {
+                TvIconButton(TvIcon.Back, "Voltar para playlists", { onSelect(null) }, size = 34.dp, focusRequester = detailFocus)
+                RequestFocusOnShow(detailFocus, selected.id)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                Text(selected?.name ?: "Playlists", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val count = if (selected == null) "Do computador" else {
+                    plural(selected.tracks.size, "faixa", "faixas") +
+                        if (selected.missing > 0) " · ${selected.missing} indisponíveis" else ""
+                }
+                Text(count, color = Muted, fontSize = 13.sp)
+            }
+            if (selected != null && selected.tracks.isNotEmpty()) {
+                TvIconButton(TvIcon.Play, "Tocar playlist", { onPlay(selected, 0) }, primary = true)
+            } else if (selected == null && canRefresh) {
+                TvIconButton(TvIcon.Refresh, "Atualizar playlists", onRefresh, enabled = !busy)
+            }
+        }
+        if (selected == null) {
+            when {
+                busy && entries.isEmpty() -> Text("Carregando playlists…", color = Muted, fontSize = 14.sp)
+                connectionError != null && entries.isEmpty() -> Text(connectionError, color = ErrorColor, fontSize = 13.sp)
+                playlists == null -> Text("Conecte um Cobre Desktop atualizado para ver suas playlists.", color = Muted, fontSize = 14.sp)
+                entries.isEmpty() -> Text("Crie uma playlist no Cobre Desktop e atualize a biblioteca.", color = Muted, fontSize = 14.sp)
+                playlists.limited -> Text("Algumas playlists ou faixas excedem o limite de compartilhamento.", color = Muted, fontSize = 13.sp)
+            }
+            LazyColumn(state = listState, contentPadding = PaddingValues(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listItems(entries, key = { it.id }) { playlist ->
+                    val focus = if (playlist.id == lastSelected) Modifier.focusRequester(selectedListFocus) else Modifier
+                    Row(focus.fillMaxWidth().height(46.dp)
+                        .tvClickable(RoundedCornerShape(10.dp), focusedScale = 1.01f, ringWidth = 2.dp, onClick = {
+                            lastSelected = playlist.id
+                            onSelect(playlist.id)
+                        }).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TvIconView(TvIcon.Playlist, Copper2, 18.dp)
+                        Text(playlist.name, color = TextPrimary, fontSize = 15.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                        Text(plural(playlist.tracks.size, "faixa", "faixas"), color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+        } else {
+            if (selected.tracks.isEmpty()) Text("Nenhuma faixa disponível nesta playlist.", color = Muted, fontSize = 14.sp)
+            LazyColumn(contentPadding = PaddingValues(vertical = 6.dp)) {
+                listItemsIndexed(selected.tracks, key = { index, _ -> index }) { index, track ->
+                    TvTrackRow(index + 1, track, track.artist, track.id == currentTrackId) { onPlay(selected, index) }
+                }
+            }
+        }
     }
 }
 

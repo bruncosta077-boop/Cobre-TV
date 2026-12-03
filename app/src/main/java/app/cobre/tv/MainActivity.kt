@@ -291,6 +291,10 @@ private fun CobreTvContent(
     var desktopAddress by remember { mutableStateOf(idRepository.desktopOrigin) }
     var tailscaleHost by remember { mutableStateOf("") }
     var accountEmail by remember { mutableStateOf(idRepository.savedEmail) }
+    fun playlistScope() = Triple(desktopAddress, accountEmail, idRepository.desktopGrantId)
+    var playlistLibrary by remember { mutableStateOf<Pair<Triple<String, String, String?>, DesktopPlaylists>?>(null) }
+    val desktopPlaylists = playlistLibrary?.takeIf { it.first == playlistScope() }?.second
+    var viewingPlaylist by remember(playlistScope()) { mutableStateOf<String?>(null) }
     var sessionReady by remember { mutableStateOf(false) }
     var desktopHosts by remember { mutableStateOf(emptyList<TvDesktopHost>()) }
     var nearbyDesktops by remember { mutableStateOf(emptyList<NearbyDesktop>()) }
@@ -460,15 +464,16 @@ private fun CobreTvContent(
     }
     val navigationFocus = remember { FocusRequester() }
     var navigationHasFocus by remember { mutableStateOf(false) }
-    BackHandler(enabled = !showConnectionsDialog && !showNowPlaying && !showAmbient && !showQueue && viewingAlbum == null && viewingArtist == null && !navigationHasFocus) {
+    BackHandler(enabled = !showConnectionsDialog && !showNowPlaying && !showAmbient && !showQueue && viewingAlbum == null && viewingArtist == null && viewingPlaylist == null && !navigationHasFocus) {
         runCatching { navigationFocus.requestFocus() }
     }
-    BackHandler(enabled = showAmbient || showQueue || showNowPlaying || viewingArtist != null || viewingAlbum != null) {
+    BackHandler(enabled = showAmbient || showQueue || showNowPlaying || viewingArtist != null || viewingAlbum != null || viewingPlaylist != null) {
         when {
             showAmbient -> showAmbient = false
             showQueue -> showQueue = false
             showNowPlaying -> showNowPlaying = false
             viewingArtist != null -> viewingArtist = null
+            viewingPlaylist != null -> viewingPlaylist = null
             else -> viewingAlbum = null
         }
     }
@@ -505,6 +510,19 @@ private fun CobreTvContent(
     val libraryScope = tvResumeScope(idRepository.desktopHostId, accountEmail)
     fun mediaItemFor(track: DesktopTrack): MediaItem =
         desktopRepository.mediaItem(desktopAddress, track, idRepository.desktopHostId, accountEmail)
+
+    suspend fun loadDesktopCatalog(token: String): List<DesktopAlbum> {
+        val key = playlistScope()
+        try {
+            val catalog = desktopRepository.loadWithPlaylists(key.first, token, key.second)
+            check(key == playlistScope()) { "O computador conectado mudou. Atualize a biblioteca." }
+            playlistLibrary = catalog.playlists?.let { key to it }
+            return catalog.albums
+        } catch (error: Exception) {
+            if (playlistLibrary?.first == key && key == playlistScope()) playlistLibrary = null
+            throw error
+        }
+    }
 
     fun playAlbum(album: DesktopAlbum, startIndex: Int = 0) {
         if (desktopAddress.isBlank() || idRepository.desktopGrantId == null) {
@@ -561,7 +579,7 @@ private fun CobreTvContent(
                                 val grant = idRepository.refreshDesktopGrant()
                                 activeGrantToken = grant.token
                                 CobrePlaybackService.updateAuthorization(grant.token)
-                                val catalog = desktopRepository.load(desktopAddress, grant.token, accountEmail)
+                                val catalog = loadDesktopCatalog(grant.token)
                                 albums = catalog
                                 connectionMessage = "Computador conectado · ${catalog.sumOf { it.tracks.size }} faixas em ${catalog.size} álbuns."
                             }.onFailure { error ->
@@ -646,7 +664,7 @@ private fun CobreTvContent(
                     albums = cached
                     connectionMessage = "Biblioteca salva aberta · atualizando com $hostName…"
                 }
-                val catalog = desktopRepository.load(desktopAddress, approved.token, accountEmail)
+                val catalog = loadDesktopCatalog(approved.token)
                 albums = catalog
                 connectionMessage = "Computador conectado · ${catalog.sumOf { it.tracks.size }} faixas em ${catalog.size} álbuns."
                 connectionError = false
@@ -817,10 +835,14 @@ private fun CobreTvContent(
                 .onSuccess { grant ->
                     activeGrantToken = grant.token
                     CobrePlaybackService.updateAuthorization(grant.token)
-                    runCatching { desktopRepository.load(desktopAddress, grant.token, accountEmail) }
+                    runCatching { loadDesktopCatalog(grant.token) }
                         .onSuccess { albums = it; connectionMessage = "Biblioteca atualizada."; connectionError = false }
                         .onFailure { error -> connectionMessage = error.message ?: "Falha ao atualizar a biblioteca."; connectionError = true }
-                }.onFailure { error -> connectionMessage = error.message ?: "Autorização do computador expirada."; connectionError = true }
+                }.onFailure { error ->
+                    playlistLibrary = null
+                    connectionMessage = error.message ?: "Autorização do computador expirada."
+                    connectionError = true
+                }
             busy = false
         }
     }
@@ -909,6 +931,7 @@ private fun CobreTvContent(
                             section = target
                             viewingAlbum = null
                             viewingArtist = null
+                            viewingPlaylist = null
                             lastOpenedAlbumId = null
                             lastOpenedArtist = null
                         },
@@ -916,6 +939,20 @@ private fun CobreTvContent(
                     )
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         when {
+                            section == TvSection.Playlists && viewingArtist == null -> TvPlaylistsScreen(
+                                playlists = desktopPlaylists,
+                                selectedId = viewingPlaylist,
+                                currentTrackId = currentTrack?.id,
+                                busy = busy,
+                                canRefresh = desktopAddress.isNotBlank() && accountEmail.isNotBlank(),
+                                connectionError = if (connectionError) connectionMessage else null,
+                                onSelect = { viewingPlaylist = it },
+                                onRefresh = ::refreshLibrary,
+                                onPlay = { playlist, index ->
+                                    setShuffle(false)
+                                    playAlbum(DesktopAlbum("playlist:${playlist.id}", playlist.name, "", playlist.tracks), index)
+                                },
+                            )
                             section == TvSection.Replay -> TvReplayScreen(
                                 summary = remember(listeningHistoryRevision, replayYear) {
                                     buildTvReplay(listeningHistory.read(), replayYear)
@@ -1358,7 +1395,7 @@ private fun CobreTvContent(
                                                         val grant = idRepository.refreshDesktopGrant()
                                                         activeGrantToken = grant.token
                                                         CobrePlaybackService.updateAuthorization(grant.token)
-                                                        desktopRepository.load(desktopAddress, grant.token, accountEmail)
+                                                        loadDesktopCatalog(grant.token)
                                                     }.onSuccess { catalog ->
                                                         albums = catalog
                                                         connectionMessage = "Tailscale conectado · ${catalog.sumOf { it.tracks.size }} faixas em ${catalog.size} álbuns."

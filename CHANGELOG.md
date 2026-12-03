@@ -1,3 +1,9 @@
+## 0.28.0-rc.1 — playlists do computador
+
+- A biblioteca ganha **Playlists** na navegação lateral. Abra uma lista do Desktop, toque do início ou escolha a faixa de partida com o controle.
+- As faixas mantêm a ordem definida no Desktop. A tela mostra quando alguma faixa está indisponível e tem um botão para atualizar as listas.
+- As playlists usam a conexão autorizada existente e exigem Desktop 3.29.0 ou superior.
+
 ## 0.27.1-rc.1 — aviso de atualização
 
 - Ao encontrar uma versão nova, a TV mostra um pop-up com **Ver atualização** e **Agora não**, acessíveis pelo controle.
