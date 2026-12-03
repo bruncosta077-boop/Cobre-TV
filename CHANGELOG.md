@@ -1,3 +1,9 @@
+## 0.26.0-rc.1 — caminho do áudio
+
+- O visor de áudio mostra a origem, a preparação para FLAC quando informada pelo Desktop, o formato do player e o formato efetivamente aberto no Android.
+- A rota prevista pelo Android e as conexões disponíveis têm rótulos distintos. O teste de bip continua acessível no mesmo painel.
+- A medição de rede considera o início do pedido e aparece separada do formato e da rota do áudio.
+
 ## 0.25.0-rc.1 — troca de aparelho pelo Cobre Connect
 
 - Em Preferências → Conta → Cobre Connect, envie ou traga a fila e a posição da faixa entre aparelhos ligados à mesma biblioteca.

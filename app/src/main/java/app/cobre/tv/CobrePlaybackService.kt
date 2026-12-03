@@ -39,6 +39,7 @@ class CobrePlaybackService : MediaSessionService() {
     private lateinit var httpFactory: DefaultHttpDataSource.Factory
     private var mediaSession: MediaSession? = null
     private val streamMetrics = TvStreamMetrics()
+    private var signal = PlaybackSignalObserver()
     private val recovery = TvPlaybackRecovery()
     private var recoveryJob: Job? = null
     private var sleepJob: Job? = null
@@ -191,6 +192,8 @@ class CobrePlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = saveResumeSnapshot()
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = saveResumeSnapshot()
         })
+        signal = PlaybackSignalObserver()
+        built.addAnalyticsListener(signal)
         return built
     }
 
@@ -347,5 +350,13 @@ class CobrePlaybackService : MediaSessionService() {
         }
 
         fun recentMeasurement(): TvStreamMeasurement? = activeService?.streamMetrics?.recent()
+
+        internal fun openedAudio(): SinkSignal? = activeService?.signal?.output
+
+        internal fun audioInput(mediaItem: androidx.media3.common.MediaItem?): SignalFormat? =
+            activeService?.signal?.forItem(mediaItem?.mediaId)
+
+        internal fun streamAudio(mediaItem: androidx.media3.common.MediaItem?): StreamAudioSignal? =
+            activeService?.streamMetrics?.signalFor(mediaItem?.localConfiguration?.uri)
     }
 }

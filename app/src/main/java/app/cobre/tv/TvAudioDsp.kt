@@ -40,7 +40,7 @@ internal data class TvAudioDspConfig(
             if (equalizerEnabled) add("EQ $bandCount bandas")
             if (crossfeedLevel > 0) add("Crossfeed ${if (crossfeedLevel == 1) "leve" else "médio"}")
         }.ifEmpty { listOf("DSP desligado") }
-        return (active + "Gapless automático" + "taxa de saída via Android").joinToString(" · ")
+        return (active + "Gapless automático").joinToString(" · ")
     }
 
     fun toJson(): JSONObject = JSONObject()

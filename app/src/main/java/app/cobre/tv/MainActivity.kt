@@ -1395,7 +1395,7 @@ private fun CobreTvContent(
                                 }
                             }
                             ConnectionSection("", "Novidades desta versão", icon = TvIcon.Replay) {
-                                Text("Mova a fila e a posição da faixa entre a TV, o celular e o computador. Abra Preferências → Conta → Cobre Connect.", color = TextPrimary)
+                                Text("O Caminho do áudio separa o arquivo original, conversões, formato aberto no Android e rota prevista pela TV.", color = TextPrimary)
                                 TvButton("Ver versões", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } }, compact = true, icon = TvIcon.Refresh)
                             }
                         }
@@ -1419,30 +1419,43 @@ private fun CobreTvContent(
     }
 
     if (showAudioChecker && showNowPlaying) {
-        val (outputName, outputType, outputAvailable) = readTvAudioOutput(context)
+        val route by produceState(Triple("Aguardando Android", "ROTA", false), context) {
+            while (isActive) {
+                value = withContext(kotlinx.coroutines.Dispatchers.IO) { readTvAudioOutput(context) }
+                delay(1_500L)
+            }
+        }
+        val (outputName, outputLabel, outputAvailable) = route
+        val sound = player.currentMediaItem
         TvAudioChecker(
             report = TvAudioReport(
                 outputName = outputName,
-                outputType = outputType,
+                outputLabel = outputLabel,
                 outputAvailable = outputAvailable,
                 stream = streamMeasurement,
                 playing = playing,
                 playbackState = player.playbackState,
                 track = currentTrack,
                 processingDescription = audioDspConfig.signalSummary(),
+                sourceStream = CobrePlaybackService.streamAudio(sound),
+                playerInput = CobrePlaybackService.audioInput(sound),
+                openedAudio = CobrePlaybackService.openedAudio(),
             ),
             onDismiss = { showAudioChecker = false },
             onTestTone = {
                 scope.launch {
                     val resumePlayback = player.isPlaying
+                    val original = player.currentMediaItem
+                    val index = player.currentMediaItemIndex
                     if (resumePlayback) player.pause()
                     val tone = runCatching { android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 38) }.getOrNull()
                     if (tone != null) {
-                        tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 650)
-                        delay(750L)
-                        tone.release()
+                        try {
+                            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 650)
+                            delay(750L)
+                        } finally { tone.release() }
                     }
-                    if (resumePlayback) player.play()
+                    if (resumePlayback && player.currentMediaItem == original && player.currentMediaItemIndex == index) player.play()
                 }
             },
         )

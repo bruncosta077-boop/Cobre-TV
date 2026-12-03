@@ -13,6 +13,8 @@ data class TvStreamMeasurement(val latencyMs: Long, val bytesPerSecond: Long, va
 @OptIn(UnstableApi::class)
 class TvStreamMetrics(private val clockMs: () -> Long = SystemClock::elapsedRealtime) : TransferListener {
     private val lock = Any()
+    private val signal = AudioStreamSignals()
+    internal fun signalFor(uri: android.net.Uri?): StreamAudioSignal? = signal.forUri(uri)
     private var requestStartMs = 0L
     private var windowStartMs = 0L
     private var windowBytes = 0L
@@ -20,13 +22,17 @@ class TvStreamMetrics(private val clockMs: () -> Long = SystemClock::elapsedReal
     private var lastRateBytesPerSecond: Long? = null
     private var measuredAtMs = 0L
 
-    override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+    override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+        if (isDesktopAudio(dataSpec, isNetwork)) synchronized(lock) { requestStartMs = clockMs() }
+    }
 
     override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
         if (!isDesktopAudio(dataSpec, isNetwork)) return
+        signal.record(dataSpec.uri, source.responseHeaders)
         synchronized(lock) {
-            requestStartMs = clockMs()
-            windowStartMs = requestStartMs
+            val now = clockMs()
+            if (requestStartMs == 0L) requestStartMs = now
+            windowStartMs = now
             windowBytes = 0
             firstByteLatencyMs = null
             lastRateBytesPerSecond = null

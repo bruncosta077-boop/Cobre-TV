@@ -5,6 +5,9 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,58 +33,54 @@ import androidx.compose.ui.window.DialogProperties
 
 internal data class TvAudioReport(
     val outputName: String,
-    val outputType: String,
+    val outputLabel: String,
     val outputAvailable: Boolean,
     val stream: TvStreamMeasurement?,
     val playing: Boolean,
     val playbackState: Int,
     val track: DesktopTrack?,
     val processingDescription: String,
+    val sourceStream: StreamAudioSignal?,
+    val playerInput: SignalFormat?,
+    val openedAudio: SinkSignal?,
 )
 
 internal fun readTvAudioOutput(context: Context): Triple<String, String, Boolean> {
-    val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        ?: return Triple("Saída do sistema", "Não identificada", false)
-    val outputs = runCatching { manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList() }.getOrDefault(emptyList())
-    val device = outputs.firstOrNull { it.isSink && it.type in PRIORITY_OUTPUT_TYPES }
-        ?: outputs.firstOrNull { it.isSink && it.type != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
-    if (device == null) return Triple("Saída gerenciada pelo Android", "Não identificada", false)
-    val name = device.productName?.toString()?.takeIf(String::isNotBlank) ?: "Saída de áudio conectada"
-    val type = when (device.type) {
-        AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC -> "HDMI / TV ou receiver"
-        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER -> "Bluetooth"
-        AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB"
-        AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Fone com fio"
-        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Alto-falantes da TV"
-        else -> "Dispositivo Android · tipo ${device.type}"
-    }
-    return Triple(name, "$type · detectada", true)
+    val predicted = predictedAudioRoutes(context)
+    if (predicted.isNotEmpty()) return Triple(predicted.joinToString(" / "), "ROTA PREVISTA", true)
+    val manager = context.getSystemService(AudioManager::class.java)
+    val detected = runCatching {
+        manager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty().filter {
+            it.isSink && it.type != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+        }.map(::audioDeviceName).distinct().take(3)
+    }.getOrDefault(emptyList())
+    return Triple(detected.joinToString(" / ").ifBlank { "Saída gerenciada pelo Android" },
+        if (detected.isEmpty()) "ROTA INDISPONÍVEL" else "SAÍDAS DISPONÍVEIS", detected.isNotEmpty())
 }
-
-private val PRIORITY_OUTPUT_TYPES = setOf(
-    AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC,
-    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
-    AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_ACCESSORY,
-    AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
-)
 
 @androidx.compose.runtime.Composable
 internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTestTone: () -> Unit) {
     val context = LocalContext.current
     val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     val currentVolume = manager?.let { runCatching { it.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / it.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }.getOrNull() }
-    val measurement = report.stream
-    val fresh = measurement != null && measurement.ageMs <= 15_000L
-    val measuredKbps = measurement?.bytesPerSecond?.times(8L)?.div(1000L)
-    val sourceKbps = report.track?.bitrateKbps?.takeIf { it > 0 }
-    val rateLooksLow = fresh && sourceKbps != null && measuredKbps != null && measuredKbps < sourceKbps * 1.2
+    val measurement = report.stream?.takeIf { it.ageMs <= 15_000L }
+    val source = report.sourceStream?.source?.label().orEmpty().ifBlank { report.track?.qualityLabel.orEmpty() }
+    val preparation = when (report.sourceStream?.converted) {
+        true -> "Convertido para FLAC no Desktop"
+        false -> "Transmitido no formato original"
+        null -> null
+    }
+    val output = report.openedAudio
+    val inRate = report.playerInput?.rate ?: 0
+    val outRate = output?.format?.rate ?: 0
+    val conversion = if (inRate > 0 && outRate > 0 && inRate != outRate) signalRateLabel(inRate) + " → " + signalRateLabel(outRate) else null
+
     val (headline, explanation) = when {
         report.track == null -> "Nenhuma faixa na fila" to "Abra um álbum e inicie a reprodução para o Cobre analisar o caminho do áudio."
-        !report.outputAvailable -> "Saída não identificada" to "O Android não listou uma saída de áudio. Confira o volume da TV, HDMI/receiver e a saída selecionada no sistema."
+        !report.outputAvailable && !report.playing -> "Rota não informada" to "Confira a saída selecionada nas configurações da TV."
         !report.playing && report.playbackState == androidx.media3.common.Player.STATE_READY -> "Reprodução pausada" to "A faixa está pronta, mas pausada. Retome a reprodução para verificar a transmissão."
         report.playbackState == androidx.media3.common.Player.STATE_BUFFERING -> "Áudio aguardando dados" to "O player está em buffer. Se continuar, verifique Wi‑Fi/VPN ou a disponibilidade do Desktop."
-        rateLooksLow -> "Transmissão abaixo do esperado" to "A amostra recente da rede ficou próxima ou abaixo da taxa do arquivo. Pode haver engasgos; aproxime a TV do roteador ou use uma rede mais estável."
-        fresh && report.playing -> "Caminho ativo" to "A TV está reproduzindo e recebeu dados recentes do Desktop. Se não houver som, verifique volume/mudo da TV e do receiver."
+        measurement != null && report.playing -> "Caminho ativo" to "A TV está reproduzindo e recebeu dados recentes do Desktop. Se não houver som, verifique volume/mudo da TV e do receiver."
         report.playing -> "Reprodução ativa · rede sem medição recente" to "A faixa está tocando, mas não há leitura recente de bytes do Desktop. Isso pode ocorrer por buffer; se o áudio parar, confira a conexão."
         else -> "Player pronto" to "A faixa está carregada. Inicie a reprodução para verificar o fluxo de áudio."
     }
@@ -92,11 +91,10 @@ internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTest
             shape = RoundedCornerShape(26.dp), color = Panel,
             border = androidx.compose.foundation.BorderStroke(1.dp, Hairline), shadowElevation = 24.dp,
         ) {
-            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Áudio", color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                        Text("Diagnóstico rápido", color = Muted, fontSize = 13.sp)
+                        Text("Caminho do áudio", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     }
                     Button(onClick = onDismiss) { Text("Fechar") }
                 }
@@ -106,14 +104,21 @@ internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTest
                     Text(explanation, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    AudioInfoCard("FAIXA", report.track?.let { listOf(it.format.ifBlank { it.codec }, it.qualitySpec.ifBlank { it.qualityLabel }).filter(String::isNotBlank).distinct().joinToString(" · ") }.orEmpty().ifBlank { "Sem dados" }, Modifier.weight(1f))
-                    AudioInfoCard("SAÍDA DETECTADA", "${report.outputName} · ${report.outputType}", Modifier.weight(1f))
+                    AudioInfoCard("ARQUIVO ORIGINAL", source.ifBlank { "Sem dados de origem" }, Modifier.weight(1f))
+                    AudioInfoCard(report.outputLabel, report.outputName, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    val input = report.playerInput?.label().orEmpty()
+                    AudioInfoCard("ENTRADA DO PLAYER", listOfNotNull(preparation, input.takeIf(String::isNotBlank)).joinToString(" · ")
+                        .ifBlank { "Aguardando leitura" }, Modifier.weight(1f))
+                    AudioInfoCard("FORMATO ABERTO NO ANDROID", output?.let {
+                        listOfNotNull(it.format.label(), "Offload".takeIf { _ -> it.offload }, "Túnel".takeIf { _ -> it.tunneling }).joinToString(" · ")
+                    } ?: "Aguardando saída", Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     AudioInfoCard("FLUXO", when {
-                        !fresh -> "Sem amostra recente"
-                        measuredKbps != null -> "$measuredKbps kb/s · latência ${measurement.latencyMs} ms"
-                        else -> "Recebendo dados"
+                        measurement == null -> "Sem amostra recente"
+                        else -> "${measurement.bytesPerSecond * 8L / 1000L} kb/s · até o primeiro byte ${measurement.latencyMs} ms"
                     }, Modifier.weight(1f))
                     AudioInfoCard("PLAYER · ${currentVolume?.let { "$it%" } ?: "volume n/d"}", when (report.playbackState) {
                         androidx.media3.common.Player.STATE_BUFFERING -> "Carregando / buffer"
@@ -122,9 +127,10 @@ internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTest
                         else -> "Aguardando reprodução"
                     }, Modifier.weight(1f))
                 }
-                Text("Sinal · ${report.processingDescription}", color = Copper2, fontSize = 11.sp, lineHeight = 15.sp)
+                conversion?.let { Text("Conversão de taxa no player · $it", color = Copper2, fontSize = 11.sp, lineHeight = 15.sp) }
+                Text("Processamento configurado · ${report.processingDescription}", color = Copper2, fontSize = 11.sp, lineHeight = 15.sp)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("A rota ativa e o passthrough não são expostos pelo Android.", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    Text("A rota prevista pode mudar. O formato do receiver é gerenciado pela TV.", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = onTestTone) { Text("Testar bip") }
                 }
