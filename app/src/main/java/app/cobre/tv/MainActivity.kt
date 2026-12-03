@@ -278,6 +278,7 @@ private fun CobreTvContent(
     onAlbumAccent: (Color) -> Unit,
 ) {
     val context = LocalContext.current
+    val updateState = rememberTvUpdateState()
     val idRepository = remember { TvIdRepository(context) }
     val desktopRepository = remember(context) { DesktopLibraryRepository(context) }
     val desktopDiscovery = remember(context) { DesktopDiscovery(context) }
@@ -394,10 +395,11 @@ private fun CobreTvContent(
         if (uri != null) scope.launch {
             val result = runCatching {
                 val backup = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { org.json.JSONObject(it.readText()) }
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use(::readTvSettingsBackup)
                         ?: error("Não foi possível ler o arquivo selecionado.")
                 }
-                require(backup.optString("format") == "cobre-tv-settings" && backup.optInt("schema") == 1) { "Este arquivo não é um backup compatível do Cobre TV." }
+                val addresses = tvRestoredAddresses(backup, idRepository.serverUrl, idRepository.desktopOrigin,
+                    idRepository.isConnected || idRepository.desktopGrantId != null)
                 val restoredLightTheme = backup.optBoolean("lightTheme", isLight)
                 if (restoredLightTheme != isLight) onToggleTheme()
                 val restoredFontScale = when (backup.optInt("fontScalePercent", (fontScale * 100f).toInt())) {
@@ -424,8 +426,8 @@ private fun CobreTvContent(
                 val favorites = backup.optJSONArray("favoriteAlbums")?.let { array -> buildSet { for (i in 0 until array.length()) array.optString(i).takeIf(String::isNotBlank)?.let(::add) } }.orEmpty()
                 favoriteAlbumIds = favorites
                 favoritesPrefs.edit().putStringSet("albums", favorites).apply()
-                backup.optString("serverAddress").takeIf(String::isNotBlank)?.let { idRepository.saveServerUrl(it); serverAddress = idRepository.serverUrl }
-                backup.optString("desktopAddress").takeIf(String::isNotBlank)?.let { idRepository.saveDesktopOrigin(it); desktopAddress = idRepository.desktopOrigin }
+                addresses.server?.let { idRepository.saveServerUrl(it); serverAddress = idRepository.serverUrl }
+                addresses.desktop?.let { idRepository.saveDesktopOrigin(it); desktopAddress = idRepository.desktopOrigin }
                 settingsPrefs.edit()
                     .putBoolean("lyrics-online", lookupLyrics)
                     .putBoolean("ambient-enabled", ambientEnabled)
@@ -439,8 +441,12 @@ private fun CobreTvContent(
                     restoredAudioDsp.save(context)
                     CobrePlaybackService.applyAudioProcessing(restoredAudioDsp)
                 }
+                addresses.retainedPairing
             }
-            result.onSuccess { backupMessage = "Preferências restauradas. Por segurança, contas e tokens não entram no backup." }
+            result.onSuccess { retained ->
+                backupMessage = if (retained) "Preferências restauradas. Os endereços da sessão e do computador vinculados foram mantidos."
+                    else "Preferências restauradas."
+            }
                 .onFailure { backupMessage = it.message ?: "Não foi possível restaurar este backup." }
         }
     }
@@ -708,7 +714,8 @@ private fun CobreTvContent(
     LaunchedEffect(ambientEnabled, ambientDelayMinutes, playing, busy) {
         while (isActive) {
             delay(1_000L)
-            if (ambientEnabled && playing && !busy && !showConnectionsDialog && !showAudioChecker && !showQueue && pairingChallenge == null &&
+            if (ambientEnabled && playing && !busy && !showConnectionsDialog && !showAudioChecker && !showQueue &&
+                updateState.notes == null && pairingChallenge == null &&
                 SystemClock.elapsedRealtime() - lastInteractionAtMs >= ambientDelayMinutes * 60_000L) {
                 showAmbient = true
             }
@@ -1380,9 +1387,11 @@ private fun CobreTvContent(
                         }
 
                         if (settingsCategory == "Sobre e atualizações") {
+                            ConnectionSection("", "Atualizar Cobre", icon = TvIcon.Refresh) {
+                                Text("Versão instalada · ${BuildConfig.VERSION_NAME}", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                TvUpdateControls(updateState)
+                            }
                             ConnectionSection("", "Cobre TV", icon = TvIcon.Info) {
-                                Text("Versão ${BuildConfig.VERSION_NAME}", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text("As atualizações do APK pedem confirmação do Android.", color = Muted, fontSize = 10.sp)
                                 Text("Cache local: capas até 512 MB; catálogo até 96 MB por conta e computador. Os dados salvos expiram em 60 dias.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                             }
                             ConnectionSection("", "Sobre o projeto", icon = TvIcon.Artists) {
@@ -1395,8 +1404,8 @@ private fun CobreTvContent(
                                 }
                             }
                             ConnectionSection("", "Novidades desta versão", icon = TvIcon.Replay) {
-                                Text("O Caminho do áudio separa o arquivo original, conversões, formato aberto no Android e rota prevista pela TV.", color = TextPrimary)
-                                TvButton("Ver versões", onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/bruncosta077-boop/Cobre-TV/releases"))) } }, compact = true, icon = TvIcon.Refresh)
+                                TvButton("Ver notas da versão instalada", onClick = { updateState.notes = BuildConfig.RELEASE_NOTES },
+                                    compact = true, icon = TvIcon.Info)
                             }
                         }
 
@@ -1417,6 +1426,8 @@ private fun CobreTvContent(
             }
         }
     }
+
+    updateState.notes?.let { TvUpdateNotesDialog(BuildConfig.VERSION_NAME, it, updateState::dismissNotes) }
 
     if (showAudioChecker && showNowPlaying) {
         val route by produceState(Triple("Aguardando Android", "ROTA", false), context) {

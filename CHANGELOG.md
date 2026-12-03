@@ -1,3 +1,9 @@
+## 0.27.0-rc.1 — atualizador e recuperação
+
+- Em **Preferências → Sobre e atualizações**, veja versões disponíveis, leia as notas e baixe o APK sem sair do Cobre.
+- O app confere a integridade, a versão e a assinatura do APK. A confirmação acontece no instalador do Android.
+- As notas da nova versão aparecem ao reabrir o app após a atualização. O backup restaura preferências sem trocar o endereço de uma sessão ou autorização ativa.
+
 ## 0.26.0-rc.1 — caminho do áudio
 
 - O visor de áudio mostra a origem, a preparação para FLAC quando informada pelo Desktop, o formato do player e o formato efetivamente aberto no Android.
