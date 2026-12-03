@@ -12,7 +12,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
@@ -40,7 +39,7 @@ class CobrePlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private val streamMetrics = TvStreamMetrics()
     private var signal = PlaybackSignalObserver()
-    private val recovery = TvPlaybackRecovery()
+    private var recoveryAttempts = 0
     private var recoveryJob: Job? = null
     private var sleepJob: Job? = null
     @Volatile private var sleepDeadlineMs = 0L
@@ -56,7 +55,7 @@ class CobrePlaybackService : MediaSessionService() {
         val idRepository = TvIdRepository(this)
         val desktopLibrary = DesktopLibraryRepository(this)
         idRepository.desktopGrantToken?.let(::setAuthorization)
-        player = buildPlayer(TvAudioDspConfig.load(this))
+        player = buildPlayer(TvAudioDspConfig.load(this), idRepository)
         val openApp = PendingIntent.getActivity(
             this,
             0,
@@ -150,7 +149,7 @@ class CobrePlaybackService : MediaSessionService() {
         }
     }
 
-    private fun buildPlayer(config: TvAudioDspConfig): ExoPlayer {
+    private fun buildPlayer(config: TvAudioDspConfig, idRepository: TvIdRepository): ExoPlayer {
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink {
                 val processors = if (config.processingEnabled) {
@@ -183,13 +182,21 @@ class CobrePlaybackService : MediaSessionService() {
             .build()
         // Cada player novo (inclusive o recriado ao aplicar o EQ) ganha a mesma recuperação de erros.
         built.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) = recoverFromError(error)
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) recovery.reset()
+            override fun onPlayerError(error: PlaybackException) = recoverFromError(built, idRepository, error)
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady) {
+                    recoveryJob?.cancel()
+                    recoveryAttempts = 0
+                }
             }
-            // Continuar de onde parou: a fila é salva aqui (não na tela) para valer com o app fechado.
-            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) saveResumeSnapshot() }
-            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = saveResumeSnapshot()
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) recoveryAttempts = 0 else saveResumeSnapshot()
+            }
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                recoveryJob?.cancel()
+                recoveryAttempts = 0
+                saveResumeSnapshot()
+            }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = saveResumeSnapshot()
         })
         signal = PlaybackSignalObserver()
@@ -197,35 +204,46 @@ class CobrePlaybackService : MediaSessionService() {
         return built
     }
 
-    /**
-     * Falhas de rede e permissão expirada (ex.: música pausada por horas) não podem deixar o play mudo.
-     * Renova a permissão e tenta de novo; faixa com defeito é pulada; só avisa quando não há mais o que tentar.
-     */
-    private fun recoverFromError(error: PlaybackException) {
-        val httpStatus = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-        when (val action = recovery.next(classifyPlaybackFailure(error.errorCode, httpStatus))) {
-            is TvRecoveryAction.Retry -> {
-                recoveryJob?.cancel()
-                recoveryJob = serviceScope.launch {
-                    delay(action.delayMs)
-                    if (action.refreshGrant) {
-                        runCatching {
-                            val idRepository = TvIdRepository(this@CobrePlaybackService)
-                            idRepository.restoreSession()
-                            idRepository.refreshDesktopGrant()
-                        }.onSuccess { grant -> setAuthorization(grant.token) }
+    private fun recoverFromError(active: ExoPlayer, account: TvIdRepository, error: PlaybackException) {
+        if (active !== player || !active.playWhenReady) return
+        val item = active.currentMediaItem ?: return
+        val failure = playbackFailure(error)
+        val position = active.currentPosition.coerceAtLeast(0L)
+        val index = active.currentMediaItemIndex
+        val host = account.desktopHostId
+        val grant = account.desktopGrantId
+        val origin = account.desktopOrigin
+        fun isCurrent() = active === player && active.playWhenReady && active.playbackState == Player.STATE_IDLE &&
+            active.currentMediaItemIndex == index && active.currentMediaItem == item &&
+            account.desktopHostId == host && account.desktopGrantId == grant && account.desktopOrigin == origin
+        recoveryJob?.cancel()
+        recoveryJob = serviceScope.launch {
+            // Media3 notifica onPlayerError antes de publicar STATE_IDLE.
+            var wait = recoveryDelay(failure, recoveryAttempts++)
+            while (wait != null) {
+                delay(wait)
+                if (!isCurrent()) return@launch
+                if (failure == PlaybackFailure.Expired) {
+                    try {
+                        val updated = account.refreshDesktopGrant()
+                        if (!isCurrent()) return@launch
+                        setAuthorization(updated.token)
+                    } catch (canceled: kotlinx.coroutines.CancellationException) {
+                        throw canceled
+                    } catch (denied: TvIdException) {
+                        if (denied.status in setOf(401, 403, 404)) break
+                        wait = recoveryDelay(failure, recoveryAttempts++)
+                        continue
+                    } catch (_: Exception) {
+                        wait = recoveryDelay(failure, recoveryAttempts++)
+                        continue
                     }
-                    player.prepare()
                 }
+                active.seekTo(index, position)
+                active.prepare()
+                return@launch
             }
-            is TvRecoveryAction.SkipTrack -> {
-                toast(action.message)
-                if (player.hasNextMediaItem()) {
-                    player.seekToNextMediaItem()
-                    player.prepare()
-                }
-            }
-            is TvRecoveryAction.GiveUp -> toast(action.message)
+            toast(failure.message)
         }
     }
 
@@ -287,7 +305,9 @@ class CobrePlaybackService : MediaSessionService() {
         val resumePlayback = previousPlayer.playWhenReady && previousPlayer.playbackState != androidx.media3.common.Player.STATE_ENDED
         val shuffle = previousPlayer.shuffleModeEnabled
         val repeat = previousPlayer.repeatMode
-        val replacement = buildPlayer(config)
+        recoveryJob?.cancel()
+        recoveryAttempts = 0
+        val replacement = buildPlayer(config, TvIdRepository(this))
         mediaSession?.setPlayer(replacement)
         player = replacement
         previousPlayer.release()

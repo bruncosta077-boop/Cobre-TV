@@ -1,3 +1,9 @@
+## 0.32.0-rc.1 — Conexão e reprodução
+
+- Recupera a reprodução do Desktop após falhas temporárias com novas tentativas na mesma faixa e posição.
+- Distingue problemas de conexão, autorização e arquivo, e informa a causa ao Cobre Connect.
+- Confirma novamente comandos recebidos pelo Connect sem executar a mesma ação duas vezes.
+
 ## 0.31.0-rc.1 — Coleção Cobre ID
 
 - Na navegação lateral, **Coleção Cobre ID** reúne favoritos de álbuns e faixas, ouvidos recentes e a opção **Continuar ouvindo**.

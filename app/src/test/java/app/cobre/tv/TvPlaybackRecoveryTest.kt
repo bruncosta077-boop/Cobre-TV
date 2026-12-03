@@ -2,47 +2,28 @@ package app.cobre.tv
 
 import androidx.media3.common.PlaybackException
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TvPlaybackRecoveryTest {
-    @Test fun classifiesHttpStatusAndNetworkErrors() {
-        assertEquals(TvPlaybackFailure.Unauthorized, classifyPlaybackFailure(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 401))
-        assertEquals(TvPlaybackFailure.Unauthorized, classifyPlaybackFailure(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 403))
-        assertEquals(TvPlaybackFailure.Server, classifyPlaybackFailure(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 503))
-        assertEquals(TvPlaybackFailure.Other, classifyPlaybackFailure(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 404))
-        assertEquals(TvPlaybackFailure.Network, classifyPlaybackFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, null))
-        assertEquals(TvPlaybackFailure.Network, classifyPlaybackFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, null))
-        assertEquals(TvPlaybackFailure.Other, classifyPlaybackFailure(PlaybackException.ERROR_CODE_UNSPECIFIED, null))
+    @Test fun temporaryFailuresKeepTheTrackAndRetryWithBackoff() {
+        for (status in listOf(408, 429, 500, 502, 503, 504)) {
+            val failure = playbackFailure(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, status)
+            assertEquals(PlaybackFailure.Service, failure)
+            assertEquals(listOf(1000L, 3000L, 7000L, 15000L), (0..3).map { recoveryDelay(failure, it) })
+            assertNull(recoveryDelay(failure, 4))
+        }
+        assertEquals(PlaybackFailure.Network, playbackFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, null))
     }
 
-    @Test fun expiredPermissionRefreshesTwiceThenGivesUp() {
-        val recovery = TvPlaybackRecovery()
-        assertEquals(TvRecoveryAction.Retry(500L, true), recovery.next(TvPlaybackFailure.Unauthorized))
-        assertEquals(TvRecoveryAction.Retry(500L, true), recovery.next(TvPlaybackFailure.Unauthorized))
-        assertTrue(recovery.next(TvPlaybackFailure.Unauthorized) is TvRecoveryAction.GiveUp)
-    }
-
-    @Test fun networkRetriesWithGrowingDelayThenGivesUp() {
-        val recovery = TvPlaybackRecovery()
-        assertEquals(TvRecoveryAction.Retry(2_000L, false), recovery.next(TvPlaybackFailure.Network))
-        assertEquals(TvRecoveryAction.Retry(5_000L, false), recovery.next(TvPlaybackFailure.Network))
-        assertEquals(TvRecoveryAction.Retry(10_000L, false), recovery.next(TvPlaybackFailure.Network))
-        assertTrue(recovery.next(TvPlaybackFailure.Network) is TvRecoveryAction.GiveUp)
-    }
-
-    @Test fun brokenTrackIsRetriedThenSkippedTwiceThenPlaybackStops() {
-        val recovery = TvPlaybackRecovery()
-        assertEquals(TvRecoveryAction.Retry(1_500L, false), recovery.next(TvPlaybackFailure.Other))
-        assertTrue(recovery.next(TvPlaybackFailure.Server) is TvRecoveryAction.SkipTrack)
-        assertTrue(recovery.next(TvPlaybackFailure.Other) is TvRecoveryAction.SkipTrack)
-        assertTrue(recovery.next(TvPlaybackFailure.Other) is TvRecoveryAction.GiveUp)
-    }
-
-    @Test fun resetStartsOverAfterPlaybackRecovers() {
-        val recovery = TvPlaybackRecovery()
-        repeat(3) { recovery.next(TvPlaybackFailure.Network) }
-        recovery.reset()
-        assertEquals(TvRecoveryAction.Retry(2_000L, false), recovery.next(TvPlaybackFailure.Network))
+    @Test fun distinguishesRenewalFromPermissionAndTrackFailures() {
+        val code = PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+        assertEquals(PlaybackFailure.Expired, playbackFailure(code, 401))
+        assertEquals(400L, recoveryDelay(PlaybackFailure.Expired, 0))
+        assertNull(recoveryDelay(PlaybackFailure.Expired, 3))
+        assertEquals(PlaybackFailure.Denied, playbackFailure(code, 403))
+        assertNull(recoveryDelay(PlaybackFailure.Denied, 0))
+        assertEquals(PlaybackFailure.Track, playbackFailure(code, 404))
+        assertNull(recoveryDelay(PlaybackFailure.Track, 0))
     }
 }
