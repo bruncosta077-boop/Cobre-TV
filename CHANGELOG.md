@@ -1,3 +1,8 @@
+## 0.27.1-rc.1 — aviso de atualização
+
+- Ao encontrar uma versão nova, a TV mostra um pop-up com **Ver atualização** e **Agora não**, acessíveis pelo controle.
+- O aviso aparece uma vez por versão. As notas da versão instalada têm prioridade ao reabrir o app.
+
 ## 0.27.0-rc.1 — atualizador e recuperação
 
 - Em **Preferências → Sobre e atualizações**, veja versões disponíveis, leia as notas e baixe o APK sem sair do Cobre.

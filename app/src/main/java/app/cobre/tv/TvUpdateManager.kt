@@ -142,6 +142,12 @@ internal class TvUpdateManager(private val context: Context) {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
+    fun shownUpdateVersion(): String? = prefs.getString("shown_update_version", null)
+
+    fun rememberUpdateNotice(version: String) {
+        prefs.edit().putString("shown_update_version", version).apply()
+    }
+
     fun rememberNotes(update: TvUpdate) {
         prefs.edit().putString("pending_version", update.version).putString("pending_notes", update.notes).apply()
     }

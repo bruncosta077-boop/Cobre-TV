@@ -715,7 +715,7 @@ private fun CobreTvContent(
         while (isActive) {
             delay(1_000L)
             if (ambientEnabled && playing && !busy && !showConnectionsDialog && !showAudioChecker && !showQueue &&
-                updateState.notes == null && pairingChallenge == null &&
+                updateState.notes == null && updateState.notice == null && pairingChallenge == null &&
                 SystemClock.elapsedRealtime() - lastInteractionAtMs >= ambientDelayMinutes * 60_000L) {
                 showAmbient = true
             }
@@ -1428,6 +1428,16 @@ private fun CobreTvContent(
     }
 
     updateState.notes?.let { TvUpdateNotesDialog(BuildConfig.VERSION_NAME, it, updateState::dismissNotes) }
+    if (updateState.notes == null && !showConnectionsDialog && !showAudioChecker && !showQueue &&
+        !showAmbient && !busy && pairingChallenge == null) {
+        updateState.notice?.let { update ->
+            TvUpdateAvailableDialog(update.version, onOpen = {
+                updateState.markNoticeShown(update.version)
+                settingsCategory = "Sobre e atualizações"
+                showConnectionsDialog = true
+            }, onDismiss = { updateState.markNoticeShown(update.version) })
+        }
+    }
 
     if (showAudioChecker && showNowPlaying) {
         val route by produceState(Triple("Aguardando Android", "ROTA", false), context) {

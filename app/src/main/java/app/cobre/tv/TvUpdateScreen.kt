@@ -33,6 +33,7 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -47,6 +48,13 @@ internal class TvUpdateState(val manager: TvUpdateManager) {
         private set
     var message by mutableStateOf("")
     var notes by mutableStateOf(manager.notesOnLaunch())
+    private var shownVersion by mutableStateOf(manager.shownUpdateVersion())
+    val notice: TvUpdate? get() = available?.takeUnless { it.version == shownVersion }
+
+    fun markNoticeShown(version: String) {
+        shownVersion = version
+        manager.rememberUpdateNotice(version)
+    }
 
     suspend fun check(force: Boolean) {
         if (checking || progress != null) return
@@ -97,7 +105,10 @@ internal fun rememberTvUpdateState(): TvUpdateState {
     val state = remember(context) { TvUpdateState(TvUpdateManager(context)) }
     LaunchedEffect(state) {
         delay(2_000)
-        state.check(force = false)
+        while (isActive) {
+            state.check(force = false)
+            delay(6 * 60 * 60 * 1000L)
+        }
     }
     return state
 }
@@ -153,6 +164,26 @@ internal fun TvUpdateControls(state: TvUpdateState) {
                 scope.launch { state.check(force = true) }
             }, enabled = !busy, compact = true, icon = TvIcon.Refresh)
         }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun TvUpdateAvailableDialog(version: String, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    val dismissFocus = remember { FocusRequester() }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            modifier = Modifier.fillMaxWidth(.5f).background(Panel, RoundedCornerShape(18.dp)).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Atualização disponível", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("O Cobre TV $version já pode ser baixado.", color = Muted, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                TvButton("Agora não", onDismiss, compact = true, focusRequester = dismissFocus)
+                TvButton("Ver atualização", onOpen, compact = true, primary = true, icon = TvIcon.Refresh)
+            }
+        }
+        LaunchedEffect(Unit) { dismissFocus.requestFocus() }
     }
 }
 
