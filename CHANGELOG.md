@@ -1,3 +1,8 @@
+## 0.30.0-rc.1 — atualização incremental da biblioteca
+
+- Ao atualizar a biblioteca, a TV aplica as mudanças nas faixas e playlists já carregadas de um Desktop 3.31.0 ou superior.
+- Quando só as playlists mudam, a grade de álbuns é reaproveitada. Se a resposta incremental não puder ser aplicada, a TV solicita o catálogo completo.
+
 ## 0.29.0-rc.1 — atualização mais leve da biblioteca
 
 - Ao atualizar a biblioteca ou as playlists, a TV reaproveita a lista aberta se o Cobre Desktop 3.30.0 ou superior confirmar que continua atual.

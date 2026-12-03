@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
@@ -79,7 +80,10 @@ class DesktopLibraryRepository(context: Context) {
     private val coverCacheDir = java.io.File(appContext.cacheDir, "cobre-tv-covers").apply { mkdirs() }
     private val catalogCacheDir = java.io.File(appContext.noBackupFilesDir, "cobre-tv-catalog").apply { mkdirs() }
     private data class CatalogKey(val origin: String, val owner: String, val grantId: String)
-    private data class CachedCatalog(val key: CatalogKey, val etag: String, val catalog: DesktopCatalog)
+    private data class CachedCatalog(
+        val key: CatalogKey, val etag: String, val catalog: DesktopCatalog,
+        val tracks: List<DesktopTrack>, val playlists: CatalogPlaylistRows,
+    )
     private val catalogTag = Regex("\"[0-9a-f]{64}\"")
     @Volatile private var recentCatalog: CachedCatalog? = null
 
@@ -93,11 +97,12 @@ class DesktopLibraryRepository(context: Context) {
                 return@runCatching null
             }
             val bytes = file.readBytes()
-            if (JSONObject(bytes.toString(Charsets.UTF_8)).optInt("schema", -1) != CATALOG_CACHE_SCHEMA) {
+            val payload = JSONObject(bytes.toString(Charsets.UTF_8))
+            if (payload.optInt("schema", -1) != CATALOG_CACHE_SCHEMA) {
                 file.delete()
                 return@runCatching null
             }
-            parseCatalog(bytes).albums
+            groupCatalogAlbums(parseTracks(payload))
         }.getOrElse {
             file.delete()
             null
@@ -110,11 +115,15 @@ class DesktopLibraryRepository(context: Context) {
     suspend fun loadWithPlaylists(origin: String, grantToken: String, cacheOwner: String, grantId: String?): DesktopCatalog =
         loadCatalog(origin, grantToken, cacheOwner, true, grantId)
 
-    private suspend fun loadCatalog(origin: String, grantToken: String, cacheOwner: String, includePlaylists: Boolean, grantId: String?): DesktopCatalog = withContext(Dispatchers.IO) {
+    private suspend fun loadCatalog(origin: String, grantToken: String, cacheOwner: String, includePlaylists: Boolean, grantId: String?): DesktopCatalog =
+        withContext(Dispatchers.IO) { requestCatalog(origin, grantToken, cacheOwner, includePlaylists, grantId) }
+
+    private fun requestCatalog(origin: String, grantToken: String, cacheOwner: String, includePlaylists: Boolean,
+                               grantId: String?, useRevision: Boolean = true): DesktopCatalog {
         require(grantToken.isNotBlank()) { "Autorize esta TV no Cobre Desktop antes de carregar a biblioteca." }
         val base = normalizeOrigin(origin)
         val key = if (includePlaylists && grantId != null) CatalogKey(base, cacheOwner, grantId) else null
-        val cached = recentCatalog?.takeIf { it.key == key }
+        val cached = recentCatalog?.takeIf { useRevision && it.key == key }
         val endpoint = Uri.parse(base).buildUpon().appendPath("v1").appendPath("library").apply {
             if (includePlaylists) appendQueryParameter("include", "playlists")
         }.build()
@@ -127,14 +136,18 @@ class DesktopLibraryRepository(context: Context) {
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Cache-Control", "no-store")
             setRequestProperty("Authorization", "Bearer $grantToken")
-            if (cached != null) setRequestProperty("If-None-Match", cached.etag)
+            if (cached != null) {
+                setRequestProperty("If-None-Match", cached.etag)
+                setRequestProperty("X-Cobre-Catalog-Delta", "1")
+            }
         }
-        val (catalog, etag) = try {
+        var incremental = false
+        val (payload, etag) = try {
             val status = connection.responseCode
-            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && cached != null) return@withContext cached.catalog
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && cached != null) return cached.catalog
             if (status != HttpURLConnection.HTTP_OK) {
-                if (cached != null && (status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN)) {
-                    if (recentCatalog === cached) recentCatalog = null
+                if (status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN) {
+                    if (recentCatalog?.key == key) recentCatalog = null
                 }
                 val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val errorCode = runCatching { JSONObject(detail).optString("error") }.getOrDefault("")
@@ -149,6 +162,7 @@ class DesktopLibraryRepository(context: Context) {
                     else -> "Desktop respondeu HTTP $status ${detail.take(120)}".trim()
                 })
             }
+            incremental = connection.getHeaderField("X-Cobre-Catalog-Delta") == "1"
             val bytes = connection.inputStream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(16 * 1024)
@@ -162,50 +176,74 @@ class DesktopLibraryRepository(context: Context) {
                 }
                 output.toByteArray()
             }
-            parseCatalog(bytes) to connection.getHeaderField("ETag")
+            JSONObject(bytes.toString(Charsets.UTF_8)) to connection.getHeaderField("ETag")
+        } catch (error: JSONException) {
+            if (!incremental) throw error
+            null to null
         } finally { connection.disconnect() }
-        if (key != null) {
-            recentCatalog = etag?.takeIf { catalogTag.matches(it) }?.let { CachedCatalog(key, it, catalog) }
+        val revision = etag?.takeIf(catalogTag::matches)
+        val (tracks, playlistRows) = if (incremental) {
+            val merged = runCatching {
+                requireNotNull(payload)
+                requireNotNull(cached)
+                requireNotNull(revision)
+                val updated = applyCatalogDelta(payload, cached.etag, cached.tracks, DesktopTrack::id, ::parseTrack)
+                require(updated.size <= MAX_CATALOG_TRACKS)
+                updated to cached.playlists.updatedBy(payload)
+            }.getOrNull()
+            merged ?: if (useRevision) return requestCatalog(origin, grantToken, cacheOwner, includePlaylists, grantId, useRevision = false)
+                else throw IllegalStateException("O Desktop retornou um catálogo incremental inválido.")
+        } else {
+            checkNotNull(payload)
+            parseTracks(payload) to CatalogPlaylistRows(payload)
         }
-        saveCatalog(base, cacheOwner, catalog.albums)
-        catalog
+        val albums = cached?.takeIf { it.tracks === tracks }?.catalog?.albums ?: groupCatalogAlbums(tracks)
+        val catalog = DesktopCatalog(albums, parsePlaylists(playlistRows, tracks))
+        if (key != null) {
+            recentCatalog = revision?.let { CachedCatalog(key, it, catalog, tracks, playlistRows) }
+        }
+        if (tracks !== cached?.tracks) saveCatalog(base, cacheOwner, albums)
+        return catalog
     }
 
-    /** Valida e agrupa no dispatcher de I/O, sem guardar os campos extras do JSON recebido. */
-    private fun parseCatalog(bytes: ByteArray): DesktopCatalog {
-        val payload = JSONObject(bytes.toString(Charsets.UTF_8))
+    private fun parseTracks(payload: JSONObject): List<DesktopTrack> {
         val list = payload.optJSONArray("tracks")
             ?: throw IllegalStateException("O Desktop retornou um catálogo inválido.")
         if (list.length() > MAX_CATALOG_TRACKS) throw IllegalStateException("O catálogo excede o limite seguro de faixas.")
-        val tracks = ArrayList<DesktopTrack>(list.length())
-        for (index in 0 until list.length()) {
-            val row = list.optJSONObject(index) ?: continue
-            val id = row.optInt("id", -1)
-            if (id < 0) continue
-            val artist = row.optString("artist").ifBlank { "Artista desconhecido" }
-            tracks.add(DesktopTrack(
-                id = id,
-                title = row.optString("title").ifBlank { "Faixa sem título" },
-                artist = artist,
-                album = row.optString("album").ifBlank { "Sem álbum" },
-                year = row.optInt("year").coerceAtLeast(0),
-                durationSeconds = row.optLong("durationSeconds").coerceAtLeast(0),
-                trackNumber = row.optInt("trackNumber").coerceAtLeast(0),
-                genre = row.optString("genre").takeUnless { it == "null" }.orEmpty(),
-                format = row.optString("format").takeUnless { it == "null" }.orEmpty(),
-                codec = row.optString("codec").takeUnless { it == "null" }.orEmpty(),
-                bitrateKbps = row.optInt("bitrateKbps").coerceAtLeast(0),
-                sampleRateHz = row.optInt("sampleRateHz").coerceAtLeast(0),
-                bitDepth = row.optInt("bitDepth").coerceAtLeast(0),
-                lossless = row.optBoolean("lossless"),
-                hiRes = row.optBoolean("hiRes"),
-                qualitySpec = row.optString("qualitySpec").takeUnless { it == "null" }.orEmpty(),
-                albumArtist = row.optString("albumArtist", "").takeUnless { it.isBlank() || it == "null" } ?: artist,
-                discNumber = row.optInt("discNumber").coerceIn(0, 9999),
-                albumEditionId = row.optString("albumEditionId", "").takeIf { it.matches(Regex("[a-f0-9]{64}")) },
-            ))
+        return buildList(list.length()) {
+            for (i in 0 until list.length()) list.optJSONObject(i)?.let(::parseTrack)?.let(::add)
         }
-        val playlists = payload.optJSONArray("playlists")?.let { rows ->
+    }
+
+    private fun parseTrack(row: JSONObject): DesktopTrack? {
+        val id = row.optInt("id", -1)
+        if (id < 0) return null
+        val artist = row.optString("artist").ifBlank { "Artista desconhecido" }
+        return DesktopTrack(
+            id = id,
+            title = row.optString("title").ifBlank { "Faixa sem título" },
+            artist = artist,
+            album = row.optString("album").ifBlank { "Sem álbum" },
+            year = row.optInt("year").coerceAtLeast(0),
+            durationSeconds = row.optLong("durationSeconds").coerceAtLeast(0),
+            trackNumber = row.optInt("trackNumber").coerceAtLeast(0),
+            genre = row.optString("genre").takeUnless { it == "null" }.orEmpty(),
+            format = row.optString("format").takeUnless { it == "null" }.orEmpty(),
+            codec = row.optString("codec").takeUnless { it == "null" }.orEmpty(),
+            bitrateKbps = row.optInt("bitrateKbps").coerceAtLeast(0),
+            sampleRateHz = row.optInt("sampleRateHz").coerceAtLeast(0),
+            bitDepth = row.optInt("bitDepth").coerceAtLeast(0),
+            lossless = row.optBoolean("lossless"),
+            hiRes = row.optBoolean("hiRes"),
+            qualitySpec = row.optString("qualitySpec").takeUnless { it == "null" }.orEmpty(),
+            albumArtist = row.optString("albumArtist", "").takeUnless { it.isBlank() || it == "null" } ?: artist,
+            discNumber = row.optInt("discNumber").coerceIn(0, 9999),
+            albumEditionId = row.optString("albumEditionId", "").takeIf { it.matches(Regex("[a-f0-9]{64}")) },
+        )
+    }
+
+    private fun parsePlaylists(playlistRows: CatalogPlaylistRows, tracks: List<DesktopTrack>): DesktopPlaylists? =
+        playlistRows.rows?.let { rows ->
             val byId = tracks.associateBy(DesktopTrack::id)
             val seen = HashSet<String>()
             val entries = buildList {
@@ -219,10 +257,8 @@ class DesktopLibraryRepository(context: Context) {
                     add(DesktopPlaylist(id, name, members, row.optInt("missing").coerceAtLeast(0)))
                 }
             }
-            DesktopPlaylists(entries, payload.optBoolean("playlistsLimited"))
+            DesktopPlaylists(entries, playlistRows.limited)
         }
-        return DesktopCatalog(groupCatalogAlbums(tracks), playlists)
-    }
 
     private fun saveCatalog(origin: String, cacheOwner: String, albums: List<DesktopAlbum>) {
         runCatching {
