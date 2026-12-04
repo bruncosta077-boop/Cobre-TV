@@ -641,6 +641,27 @@ private fun CobreTvContent(
         }
     }
 
+    LaunchedEffect(sessionReady, desktopAddress, accountEmail, activeGrantToken) {
+        if (!sessionReady || desktopAddress.isBlank() || accountEmail.isBlank() || activeGrantToken.isBlank()) return@LaunchedEffect
+        while (isActive) {
+            delay(30_000)
+            if (busy) continue
+            val key = playlistScope()
+            try {
+                val catalog = desktopRepository.loadWithPlaylists(key.first, activeGrantToken, key.second, key.third)
+                if (key != playlistScope() || busy || catalog.albums === albums) continue
+                albums = catalog.albums
+                playlistLibrary = catalog.playlists?.let { key to it }
+                viewingAlbum = viewingAlbum?.let { selected -> albums.firstOrNull { it.id == selected.id } }
+                selectedAlbum = selectedAlbum?.let { selected -> albums.firstOrNull { it.id == selected.id } ?: selected }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the visible catalogue while the Desktop or the connection is unavailable.
+            }
+        }
+    }
+
     LaunchedEffect(accountEmail, sessionReady, playing, trackIndex) {
         if (accountEmail.isBlank() || !sessionReady) return@LaunchedEffect
         delay(600L) // junta várias trocas rápidas de faixa em um único envio
@@ -723,7 +744,11 @@ private fun CobreTvContent(
     val currentAlbumTitle = player.currentMediaItem?.mediaMetadata?.albumTitle?.toString().orEmpty()
         .ifBlank { currentTrack?.album.orEmpty() }
     val currentCoverTrackId = currentTrack?.let(trackIndexMap::coverTrackIdFor)
-    LaunchedEffect(currentCoverTrackId, desktopAddress, activeGrantToken) {
+    val versions by desktopRepository.coverRevisions.collectAsState()
+    val activeCoverRevision = currentCoverTrackId?.let { id ->
+        versions?.takeIf { it.first == revisionOrigin(desktopAddress) }?.second?.get(id)
+    }
+    LaunchedEffect(currentCoverTrackId, desktopAddress, activeGrantToken, activeCoverRevision) {
         val coverId = currentCoverTrackId
         if (coverId == null) onAlbumAccent(Color(DEFAULT_ACCENT))
         else {
@@ -783,7 +808,7 @@ private fun CobreTvContent(
     }
     val playerCover by produceState<android.graphics.Bitmap?>(
         currentCoverTrackId?.let { desktopRepository.peekCover(desktopAddress, it) },
-        currentCoverTrackId, desktopAddress, activeGrantToken,
+        currentCoverTrackId, desktopAddress, activeGrantToken, activeCoverRevision,
     ) {
         value = currentCoverTrackId?.let { desktopRepository.loadCover(desktopAddress, it, activeGrantToken) } ?: value
     }

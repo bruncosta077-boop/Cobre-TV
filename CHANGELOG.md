@@ -1,3 +1,8 @@
+## 0.35.0-rc.1 — Biblioteca atualizada pela Conta Cobre
+
+- A TV acompanha as datas, a numeração e as capas publicadas pelo Mobile e entregues pelo Desktop.
+- A biblioteca é atualizada em segundo plano durante a sessão. O cache usa a versão de cada capa, e a reprodução segue no mesmo ponto.
+
 ## 0.34.0-rc.1 — Visuais dos álbuns
 
 - Em **Configurações → Aparência → Visual dos álbuns**, escolha capas redondas, capas quadradas ou um carrossel de discos.

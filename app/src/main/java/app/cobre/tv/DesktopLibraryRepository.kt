@@ -13,6 +13,10 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class DesktopTrack(
     val id: Int,
@@ -34,6 +38,7 @@ data class DesktopTrack(
     val albumArtist: String = artist,
     val discNumber: Int = 0,
     val albumEditionId: String? = null,
+    val coverRevision: String? = null,
 )
 
 val DesktopTrack.qualityLabel: String
@@ -65,6 +70,18 @@ enum class CoverSize(val maxPixels: Int) { Thumb(320), Full(700) }
 
 /** Loads metadata and stream URLs directly from a paired Desktop. The Cobre Server never carries audio. */
 class DesktopLibraryRepository(context: Context) {
+    private val catalogGate = Mutex()
+    private val _coverRevisions = MutableStateFlow<Pair<String, Map<Int, String>>?>(null)
+    internal val coverRevisions = _coverRevisions.asStateFlow()
+
+    private fun rememberCoverRevisions(origin: String, tracks: List<DesktopTrack>) {
+        val revisions = tracks.mapNotNull { track -> track.coverRevision?.let { track.id to it } }.toMap()
+        _coverRevisions.value = revisionOrigin(origin) to revisions
+    }
+
+    internal fun coverRevision(origin: String, trackId: Int): String? =
+        _coverRevisions.value?.takeIf { it.first == revisionOrigin(origin) }?.second?.get(trackId)
+
     fun mediaItem(origin: String, track: DesktopTrack, hostId: String?, email: String): androidx.media3.common.MediaItem =
         androidx.media3.common.MediaItem.Builder().setMediaId(track.id.toString()).setUri(streamUri(origin, track.id))
             .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
@@ -102,7 +119,9 @@ class DesktopLibraryRepository(context: Context) {
                 file.delete()
                 return@runCatching null
             }
-            groupCatalogAlbums(parseTracks(payload))
+            val tracks = parseTracks(payload)
+            rememberCoverRevisions(origin, tracks)
+            groupCatalogAlbums(tracks)
         }.getOrElse {
             file.delete()
             null
@@ -116,7 +135,7 @@ class DesktopLibraryRepository(context: Context) {
         loadCatalog(origin, grantToken, cacheOwner, true, grantId)
 
     private suspend fun loadCatalog(origin: String, grantToken: String, cacheOwner: String, includePlaylists: Boolean, grantId: String?): DesktopCatalog =
-        withContext(Dispatchers.IO) { requestCatalog(origin, grantToken, cacheOwner, includePlaylists, grantId) }
+        catalogGate.withLock { withContext(Dispatchers.IO) { requestCatalog(origin, grantToken, cacheOwner, includePlaylists, grantId) } }
 
     private fun requestCatalog(origin: String, grantToken: String, cacheOwner: String, includePlaylists: Boolean,
                                grantId: String?, useRevision: Boolean = true): DesktopCatalog {
@@ -144,7 +163,10 @@ class DesktopLibraryRepository(context: Context) {
         var incremental = false
         val (payload, etag) = try {
             val status = connection.responseCode
-            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && cached != null) return cached.catalog
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && cached != null) {
+                if (_coverRevisions.value?.first != revisionOrigin(base)) rememberCoverRevisions(base, cached.tracks)
+                return cached.catalog
+            }
             if (status != HttpURLConnection.HTTP_OK) {
                 if (status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN) {
                     if (recentCatalog?.key == key) recentCatalog = null
@@ -202,7 +224,10 @@ class DesktopLibraryRepository(context: Context) {
         if (key != null) {
             recentCatalog = revision?.let { CachedCatalog(key, it, catalog, tracks, playlistRows) }
         }
-        if (tracks !== cached?.tracks) saveCatalog(base, cacheOwner, albums)
+        if (tracks !== cached?.tracks) {
+            rememberCoverRevisions(base, tracks)
+            saveCatalog(base, cacheOwner, albums)
+        }
         return catalog
     }
 
@@ -239,6 +264,7 @@ class DesktopLibraryRepository(context: Context) {
             albumArtist = row.optString("albumArtist", "").takeUnless { it.isBlank() || it == "null" } ?: artist,
             discNumber = row.optInt("discNumber").coerceIn(0, 9999),
             albumEditionId = row.optString("albumEditionId", "").takeIf { it.matches(Regex("[a-f0-9]{64}")) },
+            coverRevision = row.optString("coverRevision", "").takeIf { it.matches(Regex("[a-f0-9]{64}")) },
         )
     }
 
@@ -268,6 +294,7 @@ class DesktopLibraryRepository(context: Context) {
                     .put("id", track.id).put("title", track.title).put("artist", track.artist).put("album", track.album)
                     .put("year", track.year).put("durationSeconds", track.durationSeconds).put("trackNumber", track.trackNumber)
                     .put("albumArtist", track.albumArtist).put("discNumber", track.discNumber).put("albumEditionId", track.albumEditionId)
+                    .put("coverRevision", track.coverRevision)
                     .put("genre", track.genre).put("format", track.format).put("codec", track.codec)
                     .put("bitrateKbps", track.bitrateKbps).put("sampleRateHz", track.sampleRateHz).put("bitDepth", track.bitDepth)
                     .put("lossless", track.lossless).put("hiRes", track.hiRes).put("qualitySpec", track.qualitySpec))
@@ -319,16 +346,17 @@ class DesktopLibraryRepository(context: Context) {
      */
     suspend fun loadCover(origin: String, trackId: Int, grantToken: String, size: CoverSize = CoverSize.Full): Bitmap? =
         withContext(Dispatchers.IO) {
-            val memoryKey = memoryKey(origin, trackId, size)
+            val revision = coverRevision(origin, trackId)
+            val memoryKey = coverCacheKey(origin, trackId, revision) + "#" + size.maxPixels
             coverCache.get(memoryKey)?.let { return@withContext it }
-            val diskFile = coverFile("${origin.trim().trimEnd('/')}|$trackId")
+            val diskFile = coverFile(coverCacheKey(origin, trackId, revision))
             readDiskCover(diskFile, size, memoryKey)?.let { return@withContext it }
             if (grantToken.isBlank()) return@withContext null
             downloadGate.withPermit {
                 // Outro pedido pode ter baixado esta capa enquanto esperávamos a nossa vez.
                 coverCache.get(memoryKey)?.let { return@withPermit it }
                 readDiskCover(diskFile, size, memoryKey)?.let { return@withPermit it }
-                downloadCover(origin, trackId, grantToken, diskFile, size, memoryKey)
+                downloadCover(origin, trackId, grantToken, diskFile, size, memoryKey, revision)
             }
         }
 
@@ -353,9 +381,12 @@ class DesktopLibraryRepository(context: Context) {
         diskFile: java.io.File,
         size: CoverSize,
         memoryKey: String,
+        revision: String?,
     ): Bitmap? {
         val endpoint = Uri.parse(normalizeOrigin(origin)).buildUpon().appendPath("v1").appendPath("tracks")
-            .appendPath(trackId.toString()).appendPath("cover").build()
+            .appendPath(trackId.toString()).appendPath("cover").apply {
+                revision?.let { appendQueryParameter("rev", it) }
+            }.build()
         val connection = (URL(endpoint.toString()).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = 6_000
@@ -411,7 +442,8 @@ class DesktopLibraryRepository(context: Context) {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
-    private fun memoryKey(origin: String, trackId: Int, size: CoverSize) = "${origin.trim().trimEnd('/')}|$trackId#${size.maxPixels}"
+    private fun memoryKey(origin: String, trackId: Int, size: CoverSize) =
+        coverCacheKey(origin, trackId, coverRevision(origin, trackId)) + "#" + size.maxPixels
 
     private fun normalizeOrigin(raw: String): String {
         return TvNetworkEndpoint.normalize(raw, "Cobre Desktop")
@@ -477,3 +509,8 @@ class DesktopLibraryRepository(context: Context) {
         }
     }
 }
+
+internal fun revisionOrigin(origin: String) = origin.trim().trimEnd('/')
+
+internal fun coverCacheKey(origin: String, trackId: Int, revision: String?): String =
+    revisionOrigin(origin) + "|" + trackId + if (revision.isNullOrBlank()) "" else "|" + revision

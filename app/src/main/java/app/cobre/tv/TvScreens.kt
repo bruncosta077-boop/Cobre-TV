@@ -59,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
@@ -188,7 +189,9 @@ internal fun TvCover(
     thumbnail: Boolean = false,
 ) {
     val size = if (thumbnail) CoverSize.Thumb else CoverSize.Full
-    key(origin, trackId, size) {
+    val revisions by repository.coverRevisions.collectAsState()
+    val revision = revisions?.takeIf { it.first == revisionOrigin(origin) }?.second?.get(trackId)
+    key(origin, trackId, size, revision) {
         val cached = remember { repository.peekCover(origin, trackId, size) }
         val bitmap by produceState(cached, token, repository) {
             if (value == null) value = repository.loadCover(origin, trackId, token, size)
