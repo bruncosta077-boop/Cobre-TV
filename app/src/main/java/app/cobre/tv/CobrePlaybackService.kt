@@ -250,14 +250,16 @@ class CobrePlaybackService : MediaSessionService() {
     /** Guarda só ids de faixa, posição e modos; nunca caminhos, tokens ou endereços. */
     private fun saveResumeSnapshot() {
         if (!::player.isInitialized || player.mediaItemCount == 0) return
-        val scope = player.currentMediaItem?.mediaMetadata?.extras?.getString(TV_RESUME_SCOPE_KEY) ?: return
+        val extras = player.currentMediaItem?.mediaMetadata?.extras ?: return
+        val scope = extras.getString(TV_RESUME_SCOPE_KEY) ?: return
+        val jamPrefs = if (extras.getString(JAM_ROOM) != null) getSharedPreferences("cobre-tv-settings", Context.MODE_PRIVATE) else null
         val ids = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaId.toIntOrNull() }
         val state = TvResumeCodec.build(
             queueIds = ids,
             currentId = player.currentMediaItem?.mediaId?.toIntOrNull(),
             positionMs = player.currentPosition,
-            shuffle = player.shuffleModeEnabled,
-            repeatMode = player.repeatMode,
+            shuffle = jamPrefs?.getBoolean("shuffle", false) ?: player.shuffleModeEnabled,
+            repeatMode = jamPrefs?.getInt("repeat-mode", Player.REPEAT_MODE_OFF) ?: player.repeatMode,
             libraryScope = scope,
         ) ?: return
         getSharedPreferences(RESUME_PREFS, Context.MODE_PRIVATE).edit().putString(RESUME_KEY, TvResumeCodec.encode(state)).apply()

@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -130,6 +132,8 @@ internal fun TvSidebar(
     section: TvSection,
     onSection: (TvSection) -> Unit,
     onSettings: () -> Unit,
+    onJam: () -> Unit,
+    jamOpen: Boolean,
     navigationFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
@@ -143,15 +147,16 @@ internal fun TvSidebar(
             CobreBrandIcon(28.dp)
             Text("Cobre", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 9.dp))
         }
-        SidebarItem(TvIcon.Albums, "Álbuns", section == TvSection.Albums, modifier = if (section == TvSection.Albums) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Albums) }
-        SidebarItem(TvIcon.Artists, "Artistas", section == TvSection.Artists, modifier = if (section == TvSection.Artists) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Artists) }
-        SidebarItem(TvIcon.Star, "Favoritos", section == TvSection.Favorites, modifier = if (section == TvSection.Favorites) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Favorites) }
-        SidebarItem(TvIcon.Playlist, "Playlists", section == TvSection.Playlists, modifier = if (section == TvSection.Playlists) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Playlists) }
-        SidebarItem(TvIcon.Star, "Coleção Cobre ID", section == TvSection.Collection, modifier = if (section == TvSection.Collection) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Collection) }
-        SidebarItem(TvIcon.Replay, "Cobre Replay", section == TvSection.Replay, modifier = if (section == TvSection.Replay) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Replay) }
-        SidebarItem(TvIcon.Albums, "Descobrir", section == TvSection.Discover, modifier = if (section == TvSection.Discover) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Discover) }
-
-        Spacer(Modifier.weight(1f))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SidebarItem(TvIcon.Albums, "Álbuns", section == TvSection.Albums, modifier = if (section == TvSection.Albums) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Albums) }
+            SidebarItem(TvIcon.Artists, "Artistas", section == TvSection.Artists, modifier = if (section == TvSection.Artists) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Artists) }
+            SidebarItem(TvIcon.Star, "Favoritos", section == TvSection.Favorites, modifier = if (section == TvSection.Favorites) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Favorites) }
+            SidebarItem(TvIcon.Playlist, "Playlists", section == TvSection.Playlists, modifier = if (section == TvSection.Playlists) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Playlists) }
+            SidebarItem(TvIcon.Star, "Coleção Cobre ID", section == TvSection.Collection, modifier = if (section == TvSection.Collection) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Collection) }
+            SidebarItem(TvIcon.Replay, "Cobre Replay", section == TvSection.Replay, modifier = if (section == TvSection.Replay) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Replay) }
+            SidebarItem(TvIcon.Albums, "Descobrir", section == TvSection.Discover, modifier = if (section == TvSection.Discover) Modifier.focusRequester(navigationFocus) else Modifier) { onSection(TvSection.Discover) }
+        }
+        SidebarItem(TvIcon.Playlist, "Cobre Jam", jamOpen, onClick = onJam)
         SidebarItem(TvIcon.Settings, "Configurações", false, onClick = onSettings)
     }
 }
@@ -1056,6 +1061,7 @@ internal fun TvNowPlayingScreen(
     lyricsEnabled: Boolean,
     onBack: () -> Unit,
     onQueue: () -> Unit,
+    jamOrder: Boolean,
     onArtist: () -> Unit,
     onSeekBy: (Long) -> Unit,
     onSeekTo: (Long) -> Unit,
@@ -1155,14 +1161,14 @@ internal fun TvNowPlayingScreen(
                 Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TvIconButton(TvIcon.Shuffle, "Aleatório", onToggleShuffle, size = 48.dp, active = shuffle)
+                if (!jamOrder) TvIconButton(TvIcon.Shuffle, "Aleatório", onToggleShuffle, size = 48.dp, active = shuffle)
                 TvIconButton(TvIcon.Previous, "Faixa anterior", onPrevious, size = 52.dp, iconSize = 24.dp)
                 TvIconButton(
                     if (playing) TvIcon.Pause else TvIcon.Play, if (playing) "Pausar" else "Tocar", onPlayPause,
                     size = 64.dp, iconSize = 30.dp, primary = true, focusRequester = playFocus,
                 )
                 TvIconButton(TvIcon.Next, "Próxima faixa", onNext, size = 52.dp, iconSize = 24.dp)
-                TvIconButton(
+                if (!jamOrder) TvIconButton(
                     if (repeatMode == Player.REPEAT_MODE_ONE) TvIcon.RepeatOne else TvIcon.Repeat, "Repetir", onCycleRepeat,
                     size = 48.dp, active = repeatMode != Player.REPEAT_MODE_OFF,
                 )

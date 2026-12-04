@@ -77,6 +77,7 @@ import androidx.tv.material3.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -313,6 +314,10 @@ private fun CobreTvContent(
     var showConnectionsDialog by remember { mutableStateOf(false) }
     var settingsCategory by remember { mutableStateOf("Conta") }
     var showConnectHandoff by remember { mutableStateOf(false) }
+    val jam = remember(idRepository, serverAddress, accountEmail, desktopAddress) { TvJamState(idRepository::exchangeJam) }
+    var showJam by remember { mutableStateOf(false) }
+    val currentJam by rememberUpdatedState(jam)
+    var modesBeforeJam by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
     var audioDspConfig by remember { mutableStateOf(TvAudioDspConfig.load(context)) }
     var selectedEqBand by remember { mutableIntStateOf(0) }
     var audioDspMessage by remember { mutableStateOf("") }
@@ -417,8 +422,8 @@ private fun CobreTvContent(
                 .put("lyricsOnline", lookupLyrics)
                 .put("ambientEnabled", ambientEnabled)
                 .put("ambientDelayMinutes", ambientDelayMinutes)
-                .put("shuffle", shuffleEnabled)
-                .put("repeatMode", repeatMode)
+                .put("shuffle", modesBeforeJam?.first ?: shuffleEnabled)
+                .put("repeatMode", modesBeforeJam?.second ?: repeatMode)
                 .put("audioDsp", audioDspConfig.toJson())
                 .put("serverAddress", idRepository.serverUrl)
                 .put("desktopAddress", idRepository.desktopOrigin)
@@ -530,6 +535,13 @@ private fun CobreTvContent(
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 nowPlaying = mediaItem?.mediaMetadata?.title?.toString().orEmpty()
+                val extras = mediaItem?.mediaMetadata?.extras
+                currentJam.markCurrent(extras?.getString(JAM_ROOM), extras?.getString(JAM_ENTRY))
+                if (mediaItem != null && extras?.getString(JAM_ROOM) == null) modesBeforeJam?.let { (shuffle, repeat) ->
+                    modesBeforeJam = null
+                    player.shuffleModeEnabled = shuffle
+                    player.repeatMode = repeat
+                }
                 trackIndex = player.currentMediaItemIndex
             }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -538,11 +550,11 @@ private fun CobreTvContent(
             }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                 shuffleEnabled = shuffleModeEnabled
-                settingsPrefs.edit().putBoolean("shuffle", shuffleModeEnabled).apply()
+                if (modesBeforeJam == null) settingsPrefs.edit().putBoolean("shuffle", shuffleModeEnabled).apply()
             }
             override fun onRepeatModeChanged(newRepeatMode: Int) {
                 repeatMode = newRepeatMode
-                settingsPrefs.edit().putInt("repeat-mode", newRepeatMode).apply()
+                if (modesBeforeJam == null) settingsPrefs.edit().putInt("repeat-mode", newRepeatMode).apply()
             }
         }
         player.addListener(listener)
@@ -552,6 +564,54 @@ private fun CobreTvContent(
     val libraryScope = tvResumeScope(idRepository.desktopHostId, accountEmail)
     fun mediaItemFor(track: DesktopTrack): MediaItem =
         desktopRepository.mediaItem(desktopAddress, track, idRepository.desktopHostId, accountEmail)
+
+    val room = jam.room
+    val jamReady = sessionReady && !activeGrantToken.isBlank() && collectionHost != null && collectionGrant != null && albums.isNotEmpty()
+    val jamLive = room != null && player.currentMediaItem?.mediaMetadata?.extras?.getString(JAM_ROOM) == room.id &&
+        player.playbackState != Player.STATE_ENDED
+    fun jamItem(roomId: String, entry: JamEntry): MediaItem? {
+        val track = trackIndexMap.track(entry.trackId) ?: return null
+        val item = mediaItemFor(track)
+        val extras = android.os.Bundle(item.mediaMetadata.extras ?: android.os.Bundle()).apply {
+            putString(JAM_ROOM, roomId)
+            putString(JAM_ENTRY, entry.id)
+        }
+        return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
+    }
+
+    LaunchedEffect(jam, room?.id, albums, jamReady) {
+        if (room == null) return@LaunchedEffect
+        if (!jamReady) {
+            jam.detach()
+            return@LaunchedEffect
+        }
+        val index = withContext(Dispatchers.Default) { JamSearchIndex(albums) }
+        while (isActive) {
+            jam.sync(index)
+            if (jam.room?.id != room.id) break
+            delay(if (jam.message.isEmpty() && jam.room?.searches?.isNotEmpty() == true) 100L else 1_650L)
+        }
+    }
+
+    val jamPending = jam.pending
+    LaunchedEffect(room?.id, jamPending, trackIndex) {
+        val activeRoom = room?.id ?: return@LaunchedEffect
+        val currentIndex = player.currentMediaItemIndex
+        val extras = player.currentMediaItem?.mediaMetadata?.extras ?: return@LaunchedEffect
+        if (extras.getString(JAM_ROOM) != activeRoom || currentIndex !in 0 until player.mediaItemCount) return@LaunchedEffect
+        val currentEntry = extras.getString(JAM_ENTRY)
+        val desired = jamPending.filterNot { it.id == currentEntry }.mapNotNull { jamItem(activeRoom, it) }
+        val start = currentIndex + 1
+        val existing = (start until player.mediaItemCount).map { player.getMediaItemAt(it).mediaMetadata.extras?.getString(JAM_ENTRY) }
+        if (existing == desired.map { it.mediaMetadata.extras?.getString(JAM_ENTRY) }) return@LaunchedEffect
+        val resume = player.playbackState == Player.STATE_ENDED && player.playWhenReady && desired.isNotEmpty()
+        player.replaceMediaItems(start, player.mediaItemCount, desired)
+        if (resume) {
+            player.seekToNextMediaItem()
+            player.prepare()
+            player.play()
+        }
+    }
 
     suspend fun loadDesktopCatalog(token: String): List<DesktopAlbum> {
         val key = playlistScope()
@@ -799,7 +859,7 @@ private fun CobreTvContent(
     LaunchedEffect(ambientEnabled, ambientDelayMinutes, playing, busy) {
         while (isActive) {
             delay(1_000L)
-            if (ambientEnabled && playing && !busy && !showConnectionsDialog && !showAudioChecker && !showQueue &&
+            if (ambientEnabled && playing && !busy && !showConnectionsDialog && !showAudioChecker && !showQueue && !showJam &&
                 updateState.notes == null && updateState.notice == null && pairingChallenge == null &&
                 SystemClock.elapsedRealtime() - lastInteractionAtMs >= ambientDelayMinutes * 60_000L) {
                 showAmbient = true
@@ -974,7 +1034,8 @@ private fun CobreTvContent(
                 sleepRemainingMs = { sleepRemainingMs },
                 onSleepTimer = { cycleSleepTimer() },
                 onBack = { showNowPlaying = false },
-                onQueue = { showQueue = true },
+                onQueue = { if (jamLive) showJam = true else showQueue = true },
+                jamOrder = modesBeforeJam != null,
                 onArtist = { viewingArtist = currentArtist; showNowPlaying = false },
                 onSeekBy = { delta -> seekTo(player.currentPosition + delta) },
                 onSeekTo = ::seekTo,
@@ -1008,6 +1069,8 @@ private fun CobreTvContent(
                             lastOpenedArtist = null
                         },
                         onSettings = { showConnectionsDialog = true },
+                        onJam = { showJam = true },
+                        jamOpen = room != null,
                     )
                     val destination = openArtist ?: openAlbum?.id ?: section
                     Box(Modifier.weight(1f).fillMaxHeight().tvPanelMotion(destination)) {
@@ -1190,6 +1253,30 @@ private fun CobreTvContent(
         "Computador" -> 390
         "Acesso remoto" -> 430
         else -> 380 // QR abre uma tela própria; a página de conta só precisa do endereço e do pareamento.
+    }
+
+    if (showJam) {
+        TvJamDialog(jam, serverAddress, jamReady, jamLive, nowPlaying,
+            onOpen = {
+                if (collectionHost != null && collectionGrant != null) scope.launch { jam.open(collectionHost, collectionGrant) }
+            },
+            onStart = startJam@{
+                val current = jam.room ?: return@startJam
+                val items = jam.pending.mapNotNull { jamItem(current.id, it) }
+                if (items.isEmpty()) return@startJam
+                if (modesBeforeJam == null) modesBeforeJam = player.shuffleModeEnabled to player.repeatMode
+                player.setMediaItems(items, 0, 0L)
+                player.shuffleModeEnabled = false
+                player.repeatMode = Player.REPEAT_MODE_OFF
+                jam.markCurrent(current.id, items.first().mediaMetadata.extras?.getString(JAM_ENTRY))
+                player.prepare()
+                player.play()
+                showJam = false
+                showNowPlaying = true
+            },
+            onManage = { action, entry, direction -> scope.launch { jam.manage(action, entry, direction) } },
+            onDismiss = { showJam = false },
+        )
     }
 
     if (showConnectionsDialog) {
@@ -1701,7 +1788,7 @@ private fun ConnectionSection(number: String, title: String, icon: TvIcon? = nul
 }
 
 @Composable
-private fun TvPairingQrImage(payload: String?, modifier: Modifier = Modifier) {
+internal fun TvPairingQrImage(payload: String?, modifier: Modifier = Modifier, description: String = "QR temporário para vincular o Cobre TV") {
     val bitmap = remember(payload) {
         payload?.let { value -> runCatching {
             val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(value, com.google.zxing.BarcodeFormat.QR_CODE, 480, 480)
@@ -1711,7 +1798,7 @@ private fun TvPairingQrImage(payload: String?, modifier: Modifier = Modifier) {
         }.getOrNull() }
     }
     androidx.compose.material3.Surface(color = Color.White, shape = RoundedCornerShape(16.dp), modifier = modifier) {
-        if (bitmap != null) Image(bitmap.asImageBitmap(), "QR temporário para vincular o Cobre TV", Modifier.fillMaxSize().padding(10.dp))
+        if (bitmap != null) Image(bitmap.asImageBitmap(), description, Modifier.fillMaxSize().padding(10.dp))
         else Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) { Text("Configure o Cobre Server para gerar o QR.", color = Bg) }
     }
 }

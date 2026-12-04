@@ -184,6 +184,11 @@ class TvIdRepository(context: Context) {
         if (accessToken.isNullOrBlank() || accessTokenExpiresAt <= System.currentTimeMillis() + 60_000L) restoreSession()
     }
 
+    internal suspend fun exchangeJam(body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        ensureConnectSession()
+        request("/v1/jam/host", "POST", body, authorize = true)
+    }
+
     internal suspend fun connectDevices(): List<ConnectDevice> = withContext(Dispatchers.IO) {
         ensureConnectSession()
         parseConnectDevices(request("/v1/devices", "GET", null, authorize = true))

@@ -1,3 +1,8 @@
+## 0.36.0-rc.1 — Cobre Jam
+
+- Abra Cobre Jam no menu da TV e convide celulares pelo QR ou código. Escolha quando a fila começa a tocar, mova ou remova faixas com o controle e encerre a sessão pela TV.
+- Requer Cobre Server 1.12.0 e Cobre Mobile 0.66.0. Usa a biblioteca já autorizada no Desktop.
+
 ## 0.35.0-rc.1 — Biblioteca atualizada pela Conta Cobre
 
 - A TV acompanha as datas, a numeração e as capas publicadas pelo Mobile e entregues pelo Desktop.
