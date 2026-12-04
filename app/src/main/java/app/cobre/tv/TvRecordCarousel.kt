@@ -57,6 +57,10 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal enum class TvAlbumLayout(val key: String, val label: String) {
     Round("round", "Redondas"),
@@ -102,6 +106,18 @@ internal fun TvRecordCarousel(
         if (pager.currentPage != target) pager.scrollToPage(target)
         snapshotFlow { pager.settledPage }.collect { page ->
             albums.getOrNull(page)?.let { selectedId = it.id }
+        }
+    }
+    LaunchedEffect(albums, pager, origin, token, repository) {
+        if (token.isBlank()) return@LaunchedEffect
+        snapshotFlow { pager.targetPage }.collectLatest { target ->
+            delay(100)
+            coroutineScope {
+                for (offset in listOf(-1, 1, -2, 2)) {
+                    val trackId = albums.getOrNull(target + offset)?.coverTrackId ?: continue
+                    launch { repository.loadCover(origin, trackId, token, CoverSize.Thumb) }
+                }
+            }
         }
     }
     LaunchedEffect(albums, restoreAlbumId) {

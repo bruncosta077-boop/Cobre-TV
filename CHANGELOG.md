@@ -1,3 +1,8 @@
+## 0.36.1-rc.1 — Capas no modo Discos
+
+- Capas próximas são preparadas enquanto você navega. Falhas temporárias ganham novas tentativas, e pedidos repetidos aproveitam a mesma cópia.
+- Cache de capas de até 1 GB em disco, com reserva de espaço livre e a mesma memória de imagens.
+
 ## 0.36.0-rc.1 — Cobre Jam
 
 - Abra Cobre Jam no menu da TV e convide celulares pelo QR ou código. Escolha quando a fila começa a tocar, mova ou remova faixas com o controle e encerre a sessão pela TV.
