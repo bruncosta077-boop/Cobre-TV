@@ -1,3 +1,8 @@
+## 0.38.0-rc.1 — Restauração guiada
+
+- Configurações → Backup mostra o que foi recuperado e oferece um atalho para entrar na Conta Cobre ou autorizar a TV, quando necessário.
+- Backups antigos que não trazem favoritos preservam os favoritos atuais. Se a TV não oferecer um seletor de arquivos, o app informa a limitação.
+
 ## 0.37.0-rc.1 — Playlists inteligentes
 
 - Em **Playlists**, abra as listas inteligentes calculadas pelo Cobre Desktop 3.37.0 e toque na mesma ordem do computador.

@@ -346,6 +346,7 @@ private fun CobreTvContent(
     var streamMeasurement by remember { mutableStateOf<TvStreamMeasurement?>(null) }
     var listeningHistoryRevision by remember { mutableIntStateOf(TvListeningHistory.revision) }
     var backupMessage by remember { mutableStateOf("") }
+    var backupNextSection by remember { mutableStateOf<String?>(null) }
     var replayYear by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) }
     var artistInfo by remember { mutableStateOf<ArtistInfo?>(null) }
     var artistInfoLoading by remember { mutableStateOf(false) }
@@ -472,9 +473,13 @@ private fun CobreTvContent(
                 repeatMode = backup.optInt("repeatMode", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ONE)
                 player.shuffleModeEnabled = shuffleEnabled
                 player.repeatMode = repeatMode
-                val favorites = backup.optJSONArray("favoriteAlbums")?.let { array -> buildSet { for (i in 0 until array.length()) array.optString(i).takeIf(String::isNotBlank)?.let(::add) } }.orEmpty()
-                favoriteAlbumIds = favorites
-                favoritesPrefs.edit().putStringSet("albums", favorites).apply()
+                backup.optJSONArray("favoriteAlbums")?.let { array ->
+                    val favorites = buildSet {
+                        for (i in 0 until array.length()) array.optString(i).takeIf(String::isNotBlank)?.let(::add)
+                    }
+                    favoriteAlbumIds = favorites
+                    favoritesPrefs.edit().putStringSet("albums", favorites).apply()
+                }
                 addresses.server?.let { idRepository.saveServerUrl(it); serverAddress = idRepository.serverUrl }
                 addresses.desktop?.let { idRepository.saveDesktopOrigin(it); desktopAddress = idRepository.desktopOrigin }
                 settingsPrefs.edit()
@@ -490,11 +495,25 @@ private fun CobreTvContent(
                     restoredAudioDsp.save(context)
                     CobrePlaybackService.applyAudioProcessing(restoredAudioDsp)
                 }
-                addresses.retainedPairing
+                buildList {
+                    addAll(listOf("aparência", "reprodução", "letras", "modo ambiente"))
+                    if (backup.has("audioDsp")) add("ajustes de áudio")
+                    if (backup.optJSONArray("favoriteAlbums") != null) add("álbuns favoritos")
+                    if (addresses.server != null || addresses.desktop != null) add("endereços")
+                }
             }
-            result.onSuccess { retained ->
-                backupMessage = if (retained) "Preferências restauradas. Os endereços da sessão e do computador vinculados foram mantidos."
-                    else "Preferências restauradas."
+            result.onSuccess { restored ->
+                backupNextSection = when {
+                    !idRepository.isConnected -> "Conta"
+                    idRepository.desktopGrantId == null -> "Computador"
+                    else -> null
+                }
+                val connectionNote = when (backupNextSection) {
+                    "Conta" -> " Entre no Cobre ID e vincule o computador para recuperar a biblioteca."
+                    "Computador" -> " Autorize este aparelho no computador para recuperar a biblioteca."
+                    else -> " O pareamento está salvo."
+                }
+                backupMessage = "Recuperado: ${restored.joinToString(", ")}.$connectionNote"
             }
                 .onFailure { backupMessage = it.message ?: "Não foi possível restaurar este backup." }
         }
@@ -1650,10 +1669,31 @@ private fun CobreTvContent(
                                 Text("Exporte ou restaure o tema, os efeitos visuais, reprodução, letras, endereços e favoritos. O arquivo fica onde você escolher.", color = TextPrimary)
                                 Text("Senhas, sessões e tokens de acesso nunca são incluídos. Depois de apagar os dados do app, será necessário entrar no Cobre ID novamente.", color = Muted)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TvButton("Criar backup", onClick = { backupMessage = ""; exportSettingsBackup.launch("cobre-tv-preferencias.json") }, compact = true, primary = true, icon = TvIcon.Backup)
-                                    TvButton("Restaurar backup", onClick = { backupMessage = ""; importSettingsBackup.launch(arrayOf("application/json", "text/*")) }, compact = true, icon = TvIcon.Refresh)
+                                    TvButton("Criar backup", onClick = {
+                                        backupMessage = ""
+                                        backupNextSection = null
+                                        try {
+                                            exportSettingsBackup.launch("cobre-tv-preferencias.json")
+                                        } catch (_: android.content.ActivityNotFoundException) {
+                                            backupMessage = "A TV não tem um seletor de arquivos para salvar o backup."
+                                        }
+                                    }, compact = true, icon = TvIcon.Backup)
+                                    TvButton("Restaurar backup", onClick = {
+                                        backupMessage = ""
+                                        backupNextSection = null
+                                        try {
+                                            importSettingsBackup.launch(arrayOf("application/json", "text/*"))
+                                        } catch (_: android.content.ActivityNotFoundException) {
+                                            backupMessage = "A TV não tem um seletor de arquivos para abrir o backup."
+                                        }
+                                    }, compact = true, primary = true, icon = TvIcon.Refresh)
                                 }
-                                if (backupMessage.isNotBlank()) Text(backupMessage, color = if (backupMessage.contains("não foi") || backupMessage.contains("não é")) Color(0xFFE58B78) else Copper2, fontSize = 10.sp)
+                                if (backupMessage.isNotBlank()) Text(backupMessage, color = TextPrimary, fontSize = 13.sp)
+                                backupNextSection?.let { section ->
+                                    TvButton(if (section == "Conta") "Entrar no Cobre ID" else "Vincular computador",
+                                        onClick = { settingsCategory = section }, compact = true,
+                                        icon = if (section == "Conta") TvIcon.Artists else TvIcon.Computer)
+                                }
                             }
                         }
                         }
