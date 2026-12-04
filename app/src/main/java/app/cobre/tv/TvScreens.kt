@@ -759,7 +759,7 @@ internal fun TvPlaylistsScreen(
                 Text(selected?.name ?: "Playlists", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val count = if (selected == null) "Do computador" else {
-                    plural(selected.tracks.size, "faixa", "faixas") +
+                    (if (selected.smart) "Inteligente · " else "") + plural(selected.tracks.size, "faixa", "faixas") +
                         if (selected.missing > 0) " · ${selected.missing} indisponíveis" else ""
                 }
                 Text(count, color = Muted, fontSize = 13.sp)
@@ -789,7 +789,8 @@ internal fun TvPlaylistsScreen(
                         TvIconView(TvIcon.Playlist, Copper2, 18.dp)
                         Text(playlist.name, color = TextPrimary, fontSize = 15.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-                        Text(plural(playlist.tracks.size, "faixa", "faixas"), color = Muted, fontSize = 12.sp)
+                        val count = (if (playlist.smart) "Inteligente · " else "") + plural(playlist.tracks.size, "faixa", "faixas")
+                        Text(count, color = Muted, fontSize = 12.sp)
                     }
                 }
             }

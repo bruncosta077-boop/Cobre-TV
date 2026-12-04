@@ -709,9 +709,13 @@ private fun CobreTvContent(
             val key = playlistScope()
             try {
                 val catalog = desktopRepository.loadWithPlaylists(key.first, activeGrantToken, key.second, key.third)
-                if (key != playlistScope() || busy || catalog.albums === albums) continue
-                albums = catalog.albums
+                if (key != playlistScope() || busy) continue
                 playlistLibrary = catalog.playlists?.let { key to it }
+                if (viewingPlaylist != null && catalog.playlists?.entries.orEmpty().none { it.id == viewingPlaylist }) {
+                    viewingPlaylist = null
+                }
+                if (catalog.albums === albums) continue
+                albums = catalog.albums
                 viewingAlbum = viewingAlbum?.let { selected -> albums.firstOrNull { it.id == selected.id } }
                 selectedAlbum = selectedAlbum?.let { selected -> albums.firstOrNull { it.id == selected.id } ?: selected }
             } catch (cancelled: CancellationException) {
@@ -1086,7 +1090,7 @@ private fun CobreTvContent(
                                         CollectionAlbum(edition, album.title, album.artist, album.tracks.map(DesktopTrack::id))
                                     }
                                 }.distinctBy(CollectionAlbum::id) }
-                                val copies = desktopPlaylists?.entries.orEmpty().map {
+                                val copies = desktopPlaylists?.entries.orEmpty().filterNot(DesktopPlaylist::smart).map {
                                     CollectionPlaylist(it.id, it.name, it.tracks.map(DesktopTrack::id))
                                 }
                                 SharedCollectionScreen(shared, displayTracks, displayAlbums, copies, onPlay = { ids, index, position ->

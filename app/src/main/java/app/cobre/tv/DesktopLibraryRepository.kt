@@ -65,7 +65,7 @@ data class DesktopAlbum(val id: String, val title: String, val artist: String, v
     val coverTrackId: Int get() = tracks.first().id
 }
 
-data class DesktopPlaylist(val id: String, val name: String, val tracks: List<DesktopTrack>, val missing: Int)
+data class DesktopPlaylist(val id: String, val name: String, val tracks: List<DesktopTrack>, val missing: Int, val smart: Boolean = false)
 data class DesktopPlaylists(val entries: List<DesktopPlaylist>, val limited: Boolean)
 data class DesktopCatalog(val albums: List<DesktopAlbum>, val playlists: DesktopPlaylists?)
 
@@ -284,7 +284,7 @@ class DesktopLibraryRepository(context: Context) {
                     val ids = row.optJSONArray("trackIds") ?: continue
                     if (id.isBlank() || name.isBlank() || !seen.add(id)) continue
                     val members = (0 until minOf(ids.length(), 2_000)).mapNotNull { byId[ids.optInt(it, -1)] }
-                    add(DesktopPlaylist(id, name, members, row.optInt("missing").coerceAtLeast(0)))
+                    add(DesktopPlaylist(id, name, members, row.optInt("missing").coerceAtLeast(0), smart = row.optBoolean("smart")))
                 }
             }
             DesktopPlaylists(entries, playlistRows.limited)

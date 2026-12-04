@@ -1,3 +1,8 @@
+## 0.37.0-rc.1 — Playlists inteligentes
+
+- Em **Playlists**, abra as listas inteligentes calculadas pelo Cobre Desktop 3.37.0 e toque na mesma ordem do computador.
+- Alterações na playlist aparecem durante a navegação, mesmo quando o restante do catálogo não mudou.
+
 ## 0.36.1-rc.1 — Capas no modo Discos
 
 - Capas próximas são preparadas enquanto você navega. Falhas temporárias ganham novas tentativas, e pedidos repetidos aproveitam a mesma cópia.
