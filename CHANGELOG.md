@@ -1,3 +1,10 @@
+## 0.39.0-rc.1 — Biblioteca do celular
+
+- Em **Configurações → Conexões**, escolha a biblioteca do computador ou um celular que compartilhou uma pasta com esta TV na mesma conta Cobre ID.
+- Álbuns, capas e faixas do celular abrem na biblioteca da TV. O áudio é recebido diretamente pelo Wi-Fi, com avanço dentro da faixa.
+- Se a rede cair durante a reprodução do celular, o player tenta retomar a faixa na posição salva.
+- Requer Cobre Mobile 0.78.0 e Cobre Server 1.15.0 para o compartilhamento com a TV.
+
 ## 0.38.0-rc.1 — Restauração guiada
 
 - Configurações → Backup mostra o que foi recuperado e oferece um atalho para entrar na Conta Cobre ou autorizar a TV, quando necessário.

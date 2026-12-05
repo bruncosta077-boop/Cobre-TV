@@ -36,6 +36,28 @@ class TvIdRepository(context: Context) {
     val desktopHostId: String? get() = prefs.getString("desktop_host_id", null)
     val desktopGrantId: String? get() = prefs.getString("desktop_grant_id", null)
     val desktopGrantToken: String? get() = readSecret("desktop_grant_token")
+    internal val phoneAccountKey: String get() = "$serverUrl|${savedEmail.lowercase()}|${prefs.getString("device_id", "")}"
+
+    internal suspend fun phoneLibraries(): List<TvPhoneSource> = withContext(Dispatchers.IO) {
+        ensureConnectSession()
+        val list = try {
+            request("/v1/mobile-library", "GET", null, authorize = true).getJSONArray("sources")
+        } catch (error: TvIdException) {
+            if (error.status == 404) throw TvIdException("Atualize o Cobre Server para usar a biblioteca do celular.", error.code, 404)
+            throw error
+        }
+        (0 until list.length()).mapNotNull { index ->
+            val source = list.optJSONObject(index) ?: return@mapNotNull null
+            val id = source.optString("id")
+            if (!tvPhoneId.matches(id)) null else TvPhoneSource(id, source.optString("name").ifBlank { "Celular" })
+        }
+    }
+
+    internal suspend fun phoneLibraryGrant(id: String): JSONObject = withContext(Dispatchers.IO) {
+        require(tvPhoneId.matches(id))
+        ensureConnectSession()
+        request("/v1/mobile-library/grant", "POST", JSONObject().put("id", id), authorize = true)
+    }
 
     internal suspend fun exchangeCollection(host: String, grant: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         check(isConnected && desktopHostId == host && desktopGrantId == grant) { "Conecte a biblioteca à Conta Cobre." }

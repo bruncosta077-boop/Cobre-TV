@@ -93,8 +93,10 @@ class DesktopLibraryRepository(context: Context) {
                 .setTrackNumber(track.trackNumber.takeIf { it > 0 }).setDiscNumber(track.discNumber.takeIf { it > 0 })
                 .setExtras(android.os.Bundle().apply {
                     putString(TV_RESUME_SCOPE_KEY, tvResumeScope(hostId, email))
-                    putString(HANDOFF_HOST, hostId)
-                    putInt(HANDOFF_SOURCE_ID, track.id)
+                    if (!origin.startsWith("$TV_PHONE_SCHEME://")) {
+                        putString(HANDOFF_HOST, hostId)
+                        putInt(HANDOFF_SOURCE_ID, track.id)
+                    }
                 }).build()).build()
 
     private val appContext = context.applicationContext
@@ -337,8 +339,14 @@ class DesktopLibraryRepository(context: Context) {
     private fun sha256(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
-    fun streamUri(origin: String, trackId: Int): Uri = Uri.parse(normalizeOrigin(origin)).buildUpon()
-        .appendPath("v1").appendPath("tracks").appendPath(trackId.toString()).appendPath("stream").build()
+    fun streamUri(origin: String, trackId: Int): Uri = trackUri(origin, trackId, "stream")
+
+    private fun trackUri(origin: String, trackId: Int, asset: String): Uri {
+        val phone = origin.startsWith("$TV_PHONE_SCHEME://")
+        val builder = Uri.parse(if (phone) origin else normalizeOrigin(origin)).buildUpon()
+        if (!phone) builder.appendPath("v1")
+        return builder.appendPath("tracks").appendPath(trackId.toString()).appendPath(asset).build()
+    }
 
     /** Capa já em memória (sem rede nem disco): evita o "piscar" ao voltar para itens já vistos na grade. */
     fun peekCover(origin: String, trackId: Int, size: CoverSize = CoverSize.Full): Bitmap? =
@@ -359,7 +367,7 @@ class DesktopLibraryRepository(context: Context) {
             lock.withLock {
                 coverCache.get(memoryKey)?.let { return@withLock it }
                 readDiskCover(diskFile, size, memoryKey)?.let { return@withLock it }
-                if (grantToken.isBlank()) return@withLock null
+                if (grantToken.isBlank() && !origin.startsWith("$TV_PHONE_SCHEME://")) return@withLock null
                 for (attempt in 0..2) {
                     try {
                         return@withLock downloadGate.withPermit {
@@ -399,11 +407,11 @@ class DesktopLibraryRepository(context: Context) {
         memoryKey: String,
         revision: String?,
     ): Bitmap? {
-        val endpoint = Uri.parse(normalizeOrigin(origin)).buildUpon().appendPath("v1").appendPath("tracks")
-            .appendPath(trackId.toString()).appendPath("cover").apply {
-                revision?.let { appendQueryParameter("rev", it) }
-            }.build()
-        val connection = (URL(endpoint.toString()).openConnection() as HttpURLConnection).apply {
+        val uri = trackUri(origin, trackId, "cover")
+        val phone = origin.startsWith("$TV_PHONE_SCHEME://")
+        val endpoint = if (phone || revision == null) uri else uri.buildUpon().appendQueryParameter("rev", revision).build()
+        val connection = if (phone) TvPhoneLibrary.get(appContext).connection(endpoint)
+            else (URL(endpoint.toString()).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = 4_000
             readTimeout = 6_000
@@ -412,6 +420,10 @@ class DesktopLibraryRepository(context: Context) {
         }
         return try {
             val status = connection.responseCode
+            if (phone && status == 401) {
+                TvPhoneLibrary.get(appContext).invalidate(endpoint)
+                throw IOException("A permissão da capa precisa ser renovada.")
+            }
             if (status == 408 || status == 429 || status in 500..599) throw IOException("Falha temporária na capa")
             val contentLength = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
             if (status != HttpURLConnection.HTTP_OK || contentLength > MAX_COVER_BYTES) return null

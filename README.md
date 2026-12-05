@@ -29,18 +29,20 @@ Aplicativo em **protótipo — versão 0.38.0-rc.1** para Android TV e Google TV
 - Pareamento Cobre ID: solicita código curto à API, apresenta-o na TV, aguarda aprovação autenticada em outro Cobre e resgata uma única sessão.
 - Lista os Desktops registrados na conta, permite informar o endereço local e solicita escopos de biblioteca, streaming e controle. O Desktop precisa aprovar a TV.
 - Tokens de sessão e concessão ficam cifrados com uma chave vinculada ao Android Keystore; as concessões curtas são renovadas durante o uso.
-- O áudio é entregue pelo Desktop diretamente à TV usando autorização no cabeçalho e suporte do host a HTTP Range. O Cobre Server só coordena conta, presença e consentimento.
+- Em **Configurações → Conexões**, escolha a biblioteca do computador ou um celular que compartilhou uma pasta com esta TV. Vincule os dois aparelhos à mesma conta Cobre ID, depois escolha a TV em **Conexões → Compartilhar biblioteca** no Mobile.
+- O Desktop ou o celular entrega o áudio diretamente à TV em intervalos. A biblioteca do celular usa HTTPS com o certificado autorizado pelo Cobre ID. O Server coordena conta, presença e consentimento.
 - Enquanto o app está aberto, presença é enviada periodicamente ao Cobre Server. A TV reporta latência inicial e taxa recebida somente para streams do Desktop, sem enviar nomes ou conteúdo das faixas.
 - HTTP é limitado a IPv4 privado ou endereço Tailscale; HTTPS depende de certificado aceito pelo Android.
 
 ## Estado desta versão
 
+- 0.39.0-rc.1 foi testada no emulador com conta Cobre ID, reprodução das duas bibliotecas e retomada de um WAV ao restaurar o Wi-Fi. O APK usa o mesmo certificado da versão 0.38.0-rc.1.
 - 0.22.0-rc.1 adiciona processamento PCM opcional e ajustável: EQ paramétrico de 16/32 bandas e crossfeed. Gapless permanece automático conforme os metadados; o app não força oversampling nem taxa de saída. “Cobre” aparece somente no cabeçalho da biblioteca; o modo ambiente usa apenas um símbolo pequeno e sem destaque na borda.
 - 0.18.0-rc.1 adicionou escolha de fonte (Sistema/Serif/Mono), tamanho (100–120%) e cor legível, com salvamento e backup. Também ampliou o cache de capas e passou a preservar o catálogo privado por conta/computador.
 - O estado “tocando agora” da TV aparece na conta Cobre ID. O Cobre Connect ainda não aceita controles do Mobile/Desktop nem transfere uma sessão de reprodução para a TV.
 - O backup é um arquivo escolhido pelo usuário. Ainda não há sincronização de configurações com o Cobre Server; senhas, tokens e sessões nunca são incluídos.
 - O DSP personalizado processa PCM; passthrough/offload permanece disponível quando EQ e crossfeed estão desligados. Oversampling/controle da taxa de saída não é anunciado porque depende do Android e do receiver. VU e ReplayGain ainda não estão implementados.
-- A compilação atual é APK debug/RC, não um pacote final assinado. A instalação pelo Android exige confirmação do usuário.
+- O APK da versão candidata usa o mesmo certificado das versões de teste anteriores. A instalação pelo Android exige confirmação do usuário.
 ## Compilar
 
 Requer JDK 17 e Android SDK com plataforma 34. No Windows:

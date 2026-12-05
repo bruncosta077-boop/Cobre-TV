@@ -11,6 +11,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -30,6 +31,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Keeps the TV's music player alive and controllable after the screen is left. */
 @UnstableApi
@@ -75,7 +78,8 @@ class CobrePlaybackService : MediaSessionService() {
                     val host = idRepository.desktopHostId
                     val grant = idRepository.desktopGrantId
                     val address = idRepository.desktopOrigin
-                    if (host == null || grant == null || address.isBlank()) null else HandoffLibrary(host, grant, address)
+                    if (host == null || grant == null || address.isBlank() || TvPhoneLibrary.get(this@CobrePlaybackService).currentCatalog() != null)
+                        null else HandoffLibrary(host, grant, address)
                 },
                 resolveQueue = resolve@{ library, queue ->
                     val grant = idRepository.refreshDesktopGrant()
@@ -99,7 +103,7 @@ class CobrePlaybackService : MediaSessionService() {
         serviceScope.launch {
             while (isActive) {
                 delay(GRANT_REFRESH_INTERVAL_MS)
-                if (!player.isPlaying) continue
+                if (!player.isPlaying || player.currentMediaItem?.localConfiguration?.uri?.scheme == TV_PHONE_SCHEME) continue
                 runCatching {
                     idRepository.restoreSession()
                     idRepository.refreshDesktopGrant()
@@ -163,9 +167,11 @@ class CobrePlaybackService : MediaSessionService() {
                     .build()
             }
         }
+        val desktop = DefaultDataSource.Factory(this, httpFactory)
+        val phone = TvPhoneLibrary.get(this)
         val built = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(
-                DefaultDataSource.Factory(this, httpFactory),
+                DataSource.Factory { TvLibraryDataSource(desktop, phone) },
                 DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
                     .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
             ))
@@ -187,14 +193,19 @@ class CobrePlaybackService : MediaSessionService() {
                 if (!playWhenReady) {
                     recoveryJob?.cancel()
                     recoveryAttempts = 0
+                    _phoneRecovering.value = false
                 }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) recoveryAttempts = 0 else saveResumeSnapshot()
+                if (isPlaying) {
+                    recoveryAttempts = 0
+                    _phoneRecovering.value = false
+                } else saveResumeSnapshot()
             }
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
                 recoveryJob?.cancel()
                 recoveryAttempts = 0
+                _phoneRecovering.value = false
                 saveResumeSnapshot()
             }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = saveResumeSnapshot()
@@ -207,7 +218,11 @@ class CobrePlaybackService : MediaSessionService() {
     private fun recoverFromError(active: ExoPlayer, account: TvIdRepository, error: PlaybackException) {
         if (active !== player || !active.playWhenReady) return
         val item = active.currentMediaItem ?: return
+        val uri = item.localConfiguration?.uri
+        val fromPhone = uri?.scheme == TV_PHONE_SCHEME
         val failure = playbackFailure(error)
+        val terminalPhone = fromPhone && generateSequence(error.cause) { it.cause }
+            .any { it is TvPhoneClosed || it is TvPhoneTrackUnavailable }
         val position = active.currentPosition.coerceAtLeast(0L)
         val index = active.currentMediaItemIndex
         val host = account.desktopHostId
@@ -215,15 +230,22 @@ class CobrePlaybackService : MediaSessionService() {
         val origin = account.desktopOrigin
         fun isCurrent() = active === player && active.playWhenReady && active.playbackState == Player.STATE_IDLE &&
             active.currentMediaItemIndex == index && active.currentMediaItem == item &&
-            account.desktopHostId == host && account.desktopGrantId == grant && account.desktopOrigin == origin
+            (fromPhone || (account.desktopHostId == host && account.desktopGrantId == grant && account.desktopOrigin == origin))
         recoveryJob?.cancel()
         recoveryJob = serviceScope.launch {
             // Media3 notifica onPlayerError antes de publicar STATE_IDLE.
-            var wait = recoveryDelay(failure, recoveryAttempts++)
+            var wait = if (fromPhone) {
+                if (terminalPhone || failure !in setOf(PlaybackFailure.Network, PlaybackFailure.Service, PlaybackFailure.Expired)) null
+                else phoneRecoveryDelays.getOrNull(recoveryAttempts++)
+            } else recoveryDelay(failure, recoveryAttempts++)
+            if (fromPhone && wait != null) {
+                _phoneRecovering.value = true
+                uri?.let(TvPhoneLibrary.get(this@CobrePlaybackService)::invalidate)
+            }
             while (wait != null) {
                 delay(wait)
                 if (!isCurrent()) return@launch
-                if (failure == PlaybackFailure.Expired) {
+                if (!fromPhone && failure == PlaybackFailure.Expired) {
                     try {
                         val updated = account.refreshDesktopGrant()
                         if (!isCurrent()) return@launch
@@ -243,7 +265,10 @@ class CobrePlaybackService : MediaSessionService() {
                 active.prepare()
                 return@launch
             }
-            toast(failure.message)
+            if (fromPhone) {
+                _phoneRecovering.value = false
+                toast(if (terminalPhone) "Verifique o compartilhamento no celular." else "Não foi possível retomar a faixa do celular.")
+            } else toast(failure.message)
         }
     }
 
@@ -329,6 +354,7 @@ class CobrePlaybackService : MediaSessionService() {
         sleepJob?.cancel()
         recoveryJob?.cancel()
         serviceScope.cancel()
+        _phoneRecovering.value = false
         activeService = null
         mediaSession?.release()
         mediaSession = null
@@ -345,6 +371,9 @@ class CobrePlaybackService : MediaSessionService() {
     }
 
     companion object {
+        private val phoneRecoveryDelays = listOf(500L, 1_500L, 3_000L, 5_000L, 8_000L, 13_000L, 18_000L, 24_000L, 30_000L)
+        private val _phoneRecovering = MutableStateFlow(false)
+        internal val phoneRecovering = _phoneRecovering.asStateFlow()
         private const val GRANT_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
         private const val RESUME_SAVE_INTERVAL_MS = 10_000L
         internal const val RESUME_PREFS = "cobre-tv-resume"

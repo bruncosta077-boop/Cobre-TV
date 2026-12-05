@@ -109,7 +109,7 @@ internal fun TvRecordCarousel(
         }
     }
     LaunchedEffect(albums, pager, origin, token, repository) {
-        if (token.isBlank()) return@LaunchedEffect
+        if (token.isBlank() && !origin.startsWith("$TV_PHONE_SCHEME://")) return@LaunchedEffect
         snapshotFlow { pager.targetPage }.collectLatest { target ->
             delay(100)
             coroutineScope {
