@@ -892,13 +892,18 @@ private fun CobreTvContent(
                                 val catalog = loadDesktopCatalog(grant.token)
                                 desktopAlbums = catalog
                                 connectionMessage = "Computador conectado · ${catalog.sumOf { it.tracks.size }} faixas em ${catalog.size} álbuns."
-                            }.onFailure { error ->
-                                connectionMessage = error.message ?: "Não foi possível restaurar o acesso ao computador."
+                            }.onFailure {
+                                connectionMessage = if (desktopAlbums.isNotEmpty()) "Biblioteca salva · computador indisponível no momento."
+                                    else "Não foi possível abrir a biblioteca do computador."
                                 connectionError = true
                             }
                         }
                     }
-                    .onFailure { error -> connectionMessage = error.message ?: "Sessão do Cobre ID expirada."; connectionError = true }
+                    .onFailure { error ->
+                        connectionMessage = if (error is TvIdException && error.status == 401) "Entre novamente na Conta Cobre."
+                            else "Cobre Server indisponível · tentando reconectar."
+                        connectionError = true
+                    }
             } finally {
                 busy = false
                 sessionReady = true
