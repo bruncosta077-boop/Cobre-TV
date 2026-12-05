@@ -304,17 +304,22 @@ private fun CobreTvContent(
     var accountEmail by remember { mutableStateOf(idRepository.savedEmail) }
     fun playlistScope() = Triple(desktopAddress, accountEmail, idRepository.desktopGrantId)
     var playlistLibrary by remember { mutableStateOf<Pair<Triple<String, String, String?>, DesktopPlaylists>?>(null) }
-    val desktopPlaylists = playlistLibrary?.takeIf { phoneCatalog == null && it.first == playlistScope() }?.second
+    val desktopPlaylists = playlistLibrary?.takeIf { it.first == playlistScope() }?.second
     var viewingPlaylist by remember(playlistScope()) { mutableStateOf<String?>(null) }
     var sessionReady by remember { mutableStateOf(false) }
     var desktopHosts by remember { mutableStateOf(emptyList<TvDesktopHost>()) }
     var nearbyDesktops by remember { mutableStateOf(emptyList<NearbyDesktop>()) }
     var desktopAlbums by remember { mutableStateOf(emptyList<DesktopAlbum>()) }
-    val albums = phoneCatalog?.albums ?: desktopAlbums
-    val libraryOrigin = phoneCatalog?.origin ?: desktopAddress
+    val phoneAlbums = phoneCatalog?.albums.orEmpty()
+    val merged by produceState<Triple<List<DesktopAlbum>, List<DesktopAlbum>, TvCatalogMerge>?>(null, desktopAlbums, phoneAlbums) {
+        value = Triple(desktopAlbums, phoneAlbums, withContext(Dispatchers.Default) { mergeTvCatalogs(desktopAlbums, phoneAlbums) })
+    }
+    val mergedCatalog = merged?.takeIf { it.first === desktopAlbums && it.second === phoneAlbums }?.third
+    val albums = mergedCatalog?.albums ?: desktopAlbums.ifEmpty { phoneAlbums }
+    val libraryOrigin = desktopAddress.ifBlank { phoneCatalog?.origin.orEmpty() }
     var favoriteAlbumIds by remember { mutableStateOf(favoritesPrefs.getStringSet("albums", emptySet())?.toSet().orEmpty()) }
     var activeGrantToken by remember { mutableStateOf(idRepository.desktopGrantToken.orEmpty()) }
-    val coverGrantToken = if (phoneCatalog == null) activeGrantToken else ""
+    val coverGrantToken = activeGrantToken
     var connectionMessage by remember { mutableStateOf("Conecte o Cobre ID e escolha um computador.") }
     var connectionError by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -358,8 +363,8 @@ private fun CobreTvContent(
     var artistInfo by remember { mutableStateOf<ArtistInfo?>(null) }
     var artistInfoLoading by remember { mutableStateOf(false) }
     var section by remember { mutableStateOf(TvSection.Albums) }
-    val collectionHost = if (phoneCatalog == null) idRepository.desktopHostId else null
-    val collectionGrant = if (phoneCatalog == null) idRepository.desktopGrantId else null
+    val collectionHost = idRepository.desktopHostId
+    val collectionGrant = idRepository.desktopGrantId
     val shared = remember(serverAddress, accountEmail, collectionHost, collectionGrant) {
         if (serverAddress.isNotBlank() && accountEmail.isNotBlank() && collectionHost != null && collectionGrant != null)
             SharedCollection(context, "$serverAddress|$accountEmail|$collectionHost|$collectionGrant")
@@ -401,7 +406,7 @@ private fun CobreTvContent(
     var resumeAttempted by remember { mutableStateOf(false) }
     val resumePrefs = remember(context) { context.getSharedPreferences(CobrePlaybackService.RESUME_PREFS, android.content.Context.MODE_PRIVATE) }
     // Faixa pelo mediaId: continua certa após mover/remover itens da fila, aplicar o EQ ou reabrir o app tocando.
-    val trackIndexMap = remember(albums) { buildTrackIndex(albums) }
+    val trackIndexMap = remember(desktopAlbums, phoneAlbums) { buildTrackIndex(desktopAlbums + phoneAlbums) }
 
     fun applyAudioDsp(config: TvAudioDspConfig) {
         audioDspConfig = config
@@ -587,13 +592,35 @@ private fun CobreTvContent(
         onDispose { player.removeListener(listener) }
     }
 
-    val sourceHost = phoneCatalog?.origin ?: idRepository.desktopHostId
-    val libraryScope = tvResumeScope(sourceHost, accountEmail)
+    val computerScope = tvResumeScope(idRepository.desktopHostId, accountEmail)
+    val phoneScope = tvResumeScope(phoneCatalog?.origin, accountEmail)
+    LaunchedEffect(mergedCatalog, computerScope, phoneCatalog?.origin) {
+        val phoneOrigin = phoneCatalog?.origin
+        val copies = if (computerScope == null || phoneOrigin == null || mergedCatalog == null) null
+        else withContext(Dispatchers.Default) {
+            val tracks = buildMap {
+                for (computer in desktopAlbums) {
+                    val phone = mergedCatalog.phoneCopies[computer.id] ?: continue
+                    val slots = phone.tracks.associateBy { it.discNumber.coerceAtLeast(1) to it.trackNumber }
+                    for (track in computer.tracks) {
+                        val alternate = slots[track.discNumber.coerceAtLeast(1) to track.trackNumber] ?: continue
+                        put(track.id, alternate)
+                        put(alternate.id, track)
+                    }
+                }
+            }
+            TvPlaybackCopies(computerScope, phoneOrigin, tracks)
+        }
+        CobrePlaybackService.updatePlaybackCopies(copies)
+    }
     fun mediaItemFor(track: DesktopTrack): MediaItem =
-        desktopRepository.mediaItem(libraryOrigin, track, sourceHost, accountEmail)
+        if (track.id < 0) {
+            val origin = checkNotNull(phoneCatalog?.origin) { "O compartilhamento do celular foi encerrado." }
+            desktopRepository.mediaItem(origin, track, origin, accountEmail)
+        } else desktopRepository.mediaItem(desktopAddress, track, idRepository.desktopHostId, accountEmail)
 
     val room = jam.room
-    val jamReady = sessionReady && !activeGrantToken.isBlank() && collectionHost != null && collectionGrant != null && albums.isNotEmpty()
+    val jamReady = sessionReady && !activeGrantToken.isBlank() && collectionHost != null && collectionGrant != null && desktopAlbums.isNotEmpty()
     val jamLive = room != null && player.currentMediaItem?.mediaMetadata?.extras?.getString(JAM_ROOM) == room.id &&
         player.playbackState != Player.STATE_ENDED
     fun jamItem(roomId: String, entry: JamEntry): MediaItem? {
@@ -606,13 +633,13 @@ private fun CobreTvContent(
         return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
     }
 
-    LaunchedEffect(jam, room?.id, albums, jamReady) {
+    LaunchedEffect(jam, room?.id, desktopAlbums, jamReady) {
         if (room == null) return@LaunchedEffect
         if (!jamReady) {
             jam.detach()
             return@LaunchedEffect
         }
-        val index = withContext(Dispatchers.Default) { JamSearchIndex(albums) }
+        val index = withContext(Dispatchers.Default) { JamSearchIndex(desktopAlbums) }
         while (isActive) {
             jam.sync(index)
             if (jam.room?.id != room.id) break
@@ -653,23 +680,18 @@ private fun CobreTvContent(
         }
     }
 
-    fun resetSourceNavigation() {
-        player.stop()
-        player.clearMediaItems()
-        selectedAlbum = null
-        viewingAlbum = null
-        viewingArtist = null
-        viewingPlaylist = null
-        showNowPlaying = false
-        showQueue = false
-        showAmbient = false
-        section = TvSection.Albums
-    }
-
     fun useComputer() {
-        if (phoneCatalog != null) resetSourceNavigation()
+        if (viewingAlbum?.tracks?.firstOrNull()?.id?.let { it < 0 } == true) viewingAlbum = null
         phoneLibrary.clear()
         phoneCatalog = null
+        CobrePlaybackService.updatePlaybackCopies(null)
+        if (player.currentMediaItem?.localConfiguration?.uri?.scheme == TV_PHONE_SCHEME) {
+            player.stop()
+            player.clearMediaItems()
+            selectedAlbum = null
+            showNowPlaying = false
+            showAmbient = false
+        }
     }
 
     suspend fun findPhones() {
@@ -698,12 +720,12 @@ private fun CobreTvContent(
         scope.launch {
             busy = true
             try {
-                val previous = phoneCatalog
                 val catalog = phoneLibrary.open(source)
-                if (!refresh || previous?.origin != catalog.origin) resetSourceNavigation()
                 phoneCatalog = catalog
-                viewingAlbum = viewingAlbum?.let { item -> catalog.albums.firstOrNull { it.id == item.id } }
-                connectionMessage = "${source.name} · ${catalog.albums.sumOf { it.tracks.size }} faixas"
+                viewingAlbum = viewingAlbum?.let { item ->
+                    if (item.coverTrackId < 0) catalog.albums.firstOrNull { it.id == item.id } else item
+                }
+                connectionMessage = "${source.name} adicionado à biblioteca."
                 connectionError = false
                 if (!refresh) showConnectionsDialog = false
             } catch (error: CancellationException) { throw error }
@@ -715,7 +737,8 @@ private fun CobreTvContent(
     }
 
     fun playAlbum(album: DesktopAlbum, startIndex: Int = 0, positionMs: Long = 0L) {
-        if (phoneCatalog == null && (desktopAddress.isBlank() || idRepository.desktopGrantId == null)) {
+        val usesComputer = album.tracks.any { it.id >= 0 }
+        if (usesComputer && (desktopAddress.isBlank() || idRepository.desktopGrantId == null)) {
             connectionMessage = "Conecte e autorize o computador antes de reproduzir."
             connectionError = true
             return
@@ -723,7 +746,7 @@ private fun CobreTvContent(
         scope.launch {
             busy = true
             try {
-                if (phoneCatalog == null) {
+                if (usesComputer && activeGrantToken.isBlank()) {
                     idRepository.restoreSession()
                     val grant = idRepository.refreshDesktopGrant()
                     activeGrantToken = grant.token
@@ -738,8 +761,8 @@ private fun CobreTvContent(
                 selectedAlbum = album
                 playing = true
                 showNowPlaying = true
-                connectionMessage = if (phoneCatalog == null) "Reproduzindo diretamente do Cobre Desktop."
-                    else "Reproduzindo diretamente do celular."
+                connectionMessage = if (items[firstIndex].localConfiguration?.uri?.scheme == TV_PHONE_SCHEME)
+                    "Reproduzindo diretamente do celular." else "Reproduzindo diretamente do Cobre Desktop."
                 connectionError = false
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) {
@@ -792,8 +815,8 @@ private fun CobreTvContent(
         }
     }
 
-    LaunchedEffect(sessionReady, desktopAddress, accountEmail, activeGrantToken, phoneCatalog == null) {
-        if (!sessionReady || desktopAddress.isBlank() || accountEmail.isBlank() || activeGrantToken.isBlank() || phoneCatalog != null) return@LaunchedEffect
+    LaunchedEffect(sessionReady, desktopAddress, accountEmail, activeGrantToken) {
+        if (!sessionReady || desktopAddress.isBlank() || accountEmail.isBlank() || activeGrantToken.isBlank()) return@LaunchedEffect
         while (isActive) {
             delay(30_000)
             if (busy) continue
@@ -807,7 +830,9 @@ private fun CobreTvContent(
                 }
                 if (catalog.albums === desktopAlbums) continue
                 desktopAlbums = catalog.albums
-                viewingAlbum = viewingAlbum?.let { selected -> desktopAlbums.firstOrNull { it.id == selected.id } }
+                viewingAlbum = viewingAlbum?.let { selected ->
+                    if (selected.coverTrackId < 0) selected else desktopAlbums.firstOrNull { it.id == selected.id }
+                }
                 selectedAlbum = selectedAlbum?.let { selected -> desktopAlbums.firstOrNull { it.id == selected.id } ?: selected }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -875,7 +900,6 @@ private fun CobreTvContent(
                     grant = idRepository.pollDesktopAccess(hostId, requestId)
                 }
                 val approved = grant ?: throw IllegalStateException("O pedido expirou. Tente conectar novamente.")
-                useComputer()
                 activeGrantToken = approved.token
                 CobrePlaybackService.updateAuthorization(approved.token)
                 connectionMessage = "Acesso aprovado. Carregando biblioteca do computador…"
@@ -934,15 +958,17 @@ private fun CobreTvContent(
         }
     }
     // Continuar de onde parou: recoloca a última fila (pausada) assim que a biblioteca estiver disponível.
-    LaunchedEffect(albums.isNotEmpty(), libraryScope) {
-        if (albums.isEmpty() || libraryScope == null || resumeAttempted) return@LaunchedEffect
-        resumeAttempted = true
+    LaunchedEffect(desktopAlbums.isNotEmpty(), phoneAlbums.isNotEmpty(), computerScope, phoneScope) {
+        if (albums.isEmpty() || resumeAttempted) return@LaunchedEffect
         if (player.mediaItemCount > 0) return@LaunchedEffect
         val state = TvResumeCodec.decode(resumePrefs.getString(CobrePlaybackService.RESUME_KEY, null)) ?: return@LaunchedEffect
-        if (state.libraryScope != libraryScope) return@LaunchedEffect
-        val tracks = state.trackIds.mapNotNull { trackIndexMap.track(it) }
+        val legacyIds = state.libraryScope != null && state.libraryScope == phoneScope && state.trackIds.all { it >= 0 }
+        if (state.libraryScope == null || state.libraryScope !in listOf(computerScope, phoneScope)) return@LaunchedEffect
+        val ids = if (legacyIds) state.trackIds.map { -1 - it } else state.trackIds
+        val tracks = ids.mapNotNull { trackIndexMap.track(it) }
         if (tracks.isEmpty()) return@LaunchedEffect
-        val currentId = state.trackIds.getOrNull(state.index)
+        resumeAttempted = true
+        val currentId = ids.getOrNull(state.index)
         val matchedIndex = tracks.indexOfFirst { it.id == currentId }
         val start = matchedIndex.coerceAtLeast(0)
         player.setMediaItems(tracks.map(::mediaItemFor), start, if (matchedIndex < 0) 0L else state.positionMs)
@@ -1053,7 +1079,7 @@ private fun CobreTvContent(
     }
     fun refreshLibrary() {
         val source = phoneCatalog?.source
-        if (source != null) {
+        if (source != null && (desktopAddress.isBlank() || idRepository.desktopGrantId == null)) {
             usePhone(source, refresh = true)
             return
         }
@@ -1180,9 +1206,9 @@ private fun CobreTvContent(
                                 TvEmptyLibrary("Conecte a TV à biblioteca do Desktop para usar a coleção.", false, busy,
                                     sessionReady, onOpenConnections = { showConnectionsDialog = true })
                             } else {
-                                val available = remember(albums) { albums.flatMap { it.tracks }.associateBy(DesktopTrack::id) }
+                                val available = remember(desktopAlbums) { desktopAlbums.flatMap { it.tracks }.associateBy(DesktopTrack::id) }
                                 val displayTracks = remember(available) { available.values.map { CollectionTrack(it.id, it.title, it.artist) } }
-                                val displayAlbums = remember(albums) { albums.mapNotNull { album ->
+                                val displayAlbums = remember(desktopAlbums) { desktopAlbums.mapNotNull { album ->
                                     album.tracks.firstOrNull()?.albumEditionId?.let { edition ->
                                         CollectionAlbum(edition, album.title, album.artist, album.tracks.map(DesktopTrack::id))
                                     }
@@ -1252,6 +1278,9 @@ private fun CobreTvContent(
                                 onArtist = { viewingArtist = openAlbum.artist },
                                 isFavorite = openAlbum.id in resolvedFavoriteIds,
                                 onToggleFavorite = { toggleFavorite(openAlbum) },
+                                onPlayPhone = mergedCatalog?.phoneCopies?.get(openAlbum.id)?.let { copy ->
+                                    { setShuffle(false); playAlbum(copy) }
+                                },
                             )
                             section == TvSection.Artists -> TvArtistsScreen(
                                 artists = artistEntries,
@@ -1664,10 +1693,10 @@ private fun CobreTvContent(
                         }
 
                         if (settingsCategory == "Conexões") {
-                        ConnectionSection("", "Origem da biblioteca") {
-                            Text("Fonte atual · ${phoneCatalog?.source?.name ?: "Computador"}", color = Muted)
+                        ConnectionSection("", "Bibliotecas conectadas") {
+                            Text(if (phoneCatalog == null) "Computador" else "Computador e ${phoneCatalog?.source?.name}", color = Muted)
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                TvButton("Usar computador", onClick = { useComputer(); showConnectionsDialog = false },
+                                TvButton("Remover celular", onClick = { useComputer() },
                                     enabled = phoneCatalog != null && !busy, compact = true, icon = TvIcon.Computer)
                                 TvButton("Buscar celular", onClick = { scope.launch { findPhones() } },
                                     enabled = accountEmail.isNotBlank() && !busy, compact = true, icon = TvIcon.Refresh)
@@ -1712,7 +1741,6 @@ private fun CobreTvContent(
                                                         CobrePlaybackService.updateAuthorization(grant.token)
                                                         loadDesktopCatalog(grant.token)
                                                     }.onSuccess { catalog ->
-                                                        useComputer()
                                                         desktopAlbums = catalog
                                                         connectionMessage = "Tailscale conectado · ${catalog.sumOf { it.tracks.size }} faixas em ${catalog.size} álbuns."
                                                         connectionError = false

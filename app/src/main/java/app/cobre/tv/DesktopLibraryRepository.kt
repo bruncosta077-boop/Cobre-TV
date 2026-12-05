@@ -349,15 +349,20 @@ class DesktopLibraryRepository(context: Context) {
     }
 
     /** Capa já em memória (sem rede nem disco): evita o "piscar" ao voltar para itens já vistos na grade. */
+    internal fun coverOrigin(origin: String, trackId: Int): String =
+        if (trackId < 0) TvPhoneLibrary.get(appContext).currentCatalog()?.origin.orEmpty() else origin
+
     fun peekCover(origin: String, trackId: Int, size: CoverSize = CoverSize.Full): Bitmap? =
-        coverCache.get(memoryKey(origin, trackId, size))
+        coverOrigin(origin, trackId).takeIf(String::isNotBlank)?.let { coverCache.get(memoryKey(it, trackId, size)) }
 
     /**
      * Memória -> disco -> rede. Sem token só usa memória e disco (a grade continua com capas offline).
      * No máximo [MAX_PARALLEL_DOWNLOADS] downloads ao mesmo tempo: rolar a grade rápido não derruba o Desktop.
      */
-    suspend fun loadCover(origin: String, trackId: Int, grantToken: String, size: CoverSize = CoverSize.Full): Bitmap? =
+    suspend fun loadCover(address: String, trackId: Int, grantToken: String, size: CoverSize = CoverSize.Full): Bitmap? =
         withContext(Dispatchers.IO) {
+            val origin = coverOrigin(address, trackId)
+            if (origin.isBlank()) return@withContext null
             val revision = coverRevision(origin, trackId)
             val diskKey = coverCacheKey(origin, trackId, revision)
             val memoryKey = diskKey + "#" + size.maxPixels

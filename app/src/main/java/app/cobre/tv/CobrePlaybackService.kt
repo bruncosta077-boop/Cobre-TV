@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class CobrePlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private lateinit var httpFactory: DefaultHttpDataSource.Factory
+    private val desktopLibrary by lazy { DesktopLibraryRepository(this) }
     private var mediaSession: MediaSession? = null
     private val streamMetrics = TvStreamMetrics()
     private var signal = PlaybackSignalObserver()
@@ -56,7 +57,6 @@ class CobrePlaybackService : MediaSessionService() {
             .setReadTimeoutMs(120_000)
             .setTransferListener(streamMetrics)
         val idRepository = TvIdRepository(this)
-        val desktopLibrary = DesktopLibraryRepository(this)
         idRepository.desktopGrantToken?.let(::setAuthorization)
         player = buildPlayer(TvAudioDspConfig.load(this), idRepository)
         val openApp = PendingIntent.getActivity(
@@ -78,7 +78,7 @@ class CobrePlaybackService : MediaSessionService() {
                     val host = idRepository.desktopHostId
                     val grant = idRepository.desktopGrantId
                     val address = idRepository.desktopOrigin
-                    if (host == null || grant == null || address.isBlank() || TvPhoneLibrary.get(this@CobrePlaybackService).currentCatalog() != null)
+                    if (host == null || grant == null || address.isBlank())
                         null else HandoffLibrary(host, grant, address)
                 },
                 resolveQueue = resolve@{ library, queue ->
@@ -233,6 +233,11 @@ class CobrePlaybackService : MediaSessionService() {
             (fromPhone || (account.desktopHostId == host && account.desktopGrantId == grant && account.desktopOrigin == origin))
         recoveryJob?.cancel()
         recoveryJob = serviceScope.launch {
+            if (failure in setOf(PlaybackFailure.Network, PlaybackFailure.Service) || terminalPhone) {
+                delay(250)
+                if (!isCurrent()) return@launch
+                if (playbackCopies != null && useLibraryCopy(active, account, index, position)) return@launch
+            }
             // Media3 notifica onPlayerError antes de publicar STATE_IDLE.
             var wait = if (fromPhone) {
                 if (terminalPhone || failure !in setOf(PlaybackFailure.Network, PlaybackFailure.Service, PlaybackFailure.Expired)) null
@@ -272,13 +277,49 @@ class CobrePlaybackService : MediaSessionService() {
         }
     }
 
+    private fun useLibraryCopy(active: ExoPlayer, account: TvIdRepository, index: Int, position: Long): Boolean {
+        val copies = playbackCopies ?: return false
+        val host = account.desktopHostId ?: return false
+        val email = account.savedEmail
+        val phone = TvPhoneLibrary.get(this).currentCatalog() ?: return false
+        if (copies.computerScope != tvResumeScope(host, email) || copies.phoneOrigin != phone.origin || !account.isConnected) return false
+        val current = active.currentMediaItem ?: return false
+        val id = current.mediaId.toIntOrNull() ?: return false
+        if (current.mediaMetadata.extras?.getBoolean("cobre.copy-fallback") == true ||
+            current.mediaMetadata.extras?.getString(JAM_ROOM) != null || copies.tracks[id] == null) return false
+        val uri = current.localConfiguration?.uri ?: return false
+        val fromPhone = uri.scheme == TV_PHONE_SCHEME
+        if (fromPhone != (id < 0)) return false
+        val origin = if (fromPhone) account.desktopOrigin else phone.origin
+        if (origin.isBlank() || (fromPhone && account.desktopGrantToken.isNullOrBlank())) return false
+        if (fromPhone) setAuthorization(account.desktopGrantToken.orEmpty())
+        val updated = (0 until active.mediaItemCount).map { slot ->
+            val item = active.getMediaItemAt(slot)
+            val alternate = item.mediaId.toIntOrNull()?.let(copies.tracks::get)
+            if (alternate == null || (item.localConfiguration?.uri?.scheme == TV_PHONE_SCHEME) != fromPhone ||
+                item.mediaMetadata.extras?.getBoolean("cobre.copy-fallback") == true) item
+            else {
+                val alternateItem = desktopLibrary.mediaItem(origin, alternate, if (fromPhone) host else origin, email)
+                val extras = android.os.Bundle(alternateItem.mediaMetadata.extras).apply { putBoolean("cobre.copy-fallback", true) }
+                alternateItem.buildUpon().setMediaMetadata(alternateItem.mediaMetadata.buildUpon().setExtras(extras).build()).build()
+            }
+        }
+        active.setMediaItems(updated, index, position)
+        active.prepare()
+        toast(if (fromPhone) "Reprodução retomada pelo computador." else "Reprodução retomada pelo celular.")
+        return true
+    }
+
     /** Guarda só ids de faixa, posição e modos; nunca caminhos, tokens ou endereços. */
     private fun saveResumeSnapshot() {
         if (!::player.isInitialized || player.mediaItemCount == 0) return
         val extras = player.currentMediaItem?.mediaMetadata?.extras ?: return
         val scope = extras.getString(TV_RESUME_SCOPE_KEY) ?: return
         val jamPrefs = if (extras.getString(JAM_ROOM) != null) getSharedPreferences("cobre-tv-settings", Context.MODE_PRIVATE) else null
-        val ids = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaId.toIntOrNull() }
+        val ids = (0 until player.mediaItemCount).mapNotNull { slot ->
+            val item = player.getMediaItemAt(slot)
+            item.mediaId.toIntOrNull().takeIf { item.mediaMetadata.extras?.getString(TV_RESUME_SCOPE_KEY) == scope }
+        }
         val state = TvResumeCodec.build(
             queueIds = ids,
             currentId = player.currentMediaItem?.mediaId?.toIntOrNull(),
@@ -379,6 +420,11 @@ class CobrePlaybackService : MediaSessionService() {
         internal const val RESUME_PREFS = "cobre-tv-resume"
         internal const val RESUME_KEY = "state"
         @Volatile private var activeService: CobrePlaybackService? = null
+        @Volatile private var playbackCopies: TvPlaybackCopies? = null
+
+        internal fun updatePlaybackCopies(copies: TvPlaybackCopies?) {
+            playbackCopies = copies
+        }
 
         fun startSleepTimer(minutes: Int) {
             activeService?.startSleepTimer(minutes)

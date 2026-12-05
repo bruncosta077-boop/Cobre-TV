@@ -67,3 +67,40 @@ internal fun groupCatalogAlbums(tracks: List<DesktopTrack>): List<DesktopAlbum> 
 internal fun DesktopAlbum.legacyFavoriteIds(): List<String> = tracks.map { track ->
     track.artist.trim().lowercase() + "\u0000" + track.album.trim().lowercase()
 }.distinct()
+
+internal data class TvCatalogMerge(val albums: List<DesktopAlbum>, val phoneCopies: Map<String, DesktopAlbum>)
+
+internal data class TvPlaybackCopies(
+    val computerScope: String,
+    val phoneOrigin: String,
+    val tracks: Map<Int, DesktopTrack>,
+)
+
+internal fun mergeTvCatalogs(computer: List<DesktopAlbum>, phone: List<DesktopAlbum>): TvCatalogMerge {
+    if (computer.isEmpty() || phone.isEmpty()) return TvCatalogMerge(computer + phone, emptyMap())
+    data class Song(val disc: Int, val number: Int, val title: String, val artist: String, val album: String,
+        val albumArtist: String, val year: Int, val seconds: Long)
+    fun normalized(value: String) = value.trim().lowercase()
+    fun index(albums: List<DesktopAlbum>): Map<List<Song>, DesktopAlbum?> = buildMap {
+        for (album in albums) {
+            val tracks = album.tracks
+            if (tracks.isEmpty() || tracks.any { it.trackNumber <= 0 || it.year <= 0 || it.durationSeconds <= 0 ||
+                    it.album.isBlank() }) continue
+            val songs = tracks.map {
+                Song(it.discNumber.coerceAtLeast(1), it.trackNumber, normalized(it.title), normalized(it.artist),
+                    normalized(it.album), normalized(it.albumArtist.ifBlank { it.artist }), it.year, it.durationSeconds)
+            }.sortedWith(compareBy(Song::disc, Song::number))
+            if (songs.zipWithNext().any { (a, b) -> a.disc == b.disc && a.number == b.number }) continue
+            put(songs, if (containsKey(songs)) null else album)
+        }
+    }
+    val desktopIndex = index(computer)
+    val pairs = buildMap {
+        for ((songs, copy) in index(phone)) {
+            val preferred = desktopIndex[songs]
+            if (preferred != null && copy != null) put(preferred.id, copy)
+        }
+    }
+    val duplicates = pairs.values.mapTo(hashSetOf(), DesktopAlbum::id)
+    return TvCatalogMerge(computer + phone.filterNot { it.id in duplicates }, pairs)
+}

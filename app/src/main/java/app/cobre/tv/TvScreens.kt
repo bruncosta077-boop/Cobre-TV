@@ -195,8 +195,9 @@ internal fun TvCover(
 ) {
     val size = if (thumbnail) CoverSize.Thumb else CoverSize.Full
     val revisions by repository.coverRevisions.collectAsState()
-    val revision = revisions?.takeIf { it.first == revisionOrigin(origin) }?.second?.get(trackId)
-    key(origin, trackId, size, revision) {
+    val address = repository.coverOrigin(origin, trackId)
+    val revision = revisions?.takeIf { it.first == revisionOrigin(address) }?.second?.get(trackId)
+    key(address, trackId, size, revision) {
         val cached = remember { repository.peekCover(origin, trackId, size) }
         val bitmap by produceState(cached, token, repository) {
             if (value == null) value = repository.loadCover(origin, trackId, token, size)
@@ -819,9 +820,11 @@ internal fun TvAlbumDetailScreen(
     onArtist: () -> Unit,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
+    onPlayPhone: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val playFocus = remember { FocusRequester() }
+    var sourceMenu by remember(album.id) { mutableStateOf(false) }
     RequestFocusOnShow(playFocus, album.id)
     val year = albumYear(album)
     val totalSeconds = remember(album.id) { album.tracks.sumOf { it.durationSeconds } }
@@ -845,6 +848,8 @@ internal fun TvAlbumDetailScreen(
                 TvIconButton(TvIcon.Star, if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos", onToggleFavorite, active = isFavorite)
                 TvIconButton(TvIcon.Artists, "Sobre a banda", onArtist)
             }
+            if (onPlayPhone != null) TvButton("Fonte de reprodução", { sourceMenu = true },
+                icon = TvIcon.Info, enabled = !busy, compact = true)
         }
         LazyColumn(
             Modifier.weight(1f).fillMaxHeight().focusGroup(),
@@ -859,6 +864,18 @@ internal fun TvAlbumDetailScreen(
                     onClick = { onPlayTrack(index) },
                 )
             }
+        }
+    }
+    if (sourceMenu && onPlayPhone != null) Dialog(onDismissRequest = { sourceMenu = false }) {
+        val first = remember { FocusRequester() }
+        RequestFocusOnShow(first)
+        Column(
+            Modifier.width(270.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Fonte de reprodução", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            TvButton("Computador", { sourceMenu = false; onPlayAll() }, icon = TvIcon.Computer, focusRequester = first)
+            TvButton("Celular", { sourceMenu = false; onPlayPhone() }, icon = TvIcon.Play)
         }
     }
 }

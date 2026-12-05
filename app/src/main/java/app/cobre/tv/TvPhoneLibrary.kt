@@ -129,8 +129,8 @@ internal class TvPhoneLibrary private constructor(context: Context) {
                 val uuid = row.getString("id")
                 require(phoneTrackId.matches(uuid))
                 if (!seen.add(uuid)) continue
-                var id = (uuid.take(8).toLong(16) and Int.MAX_VALUE.toLong()).toInt()
-                while (id in ids) id = if (id == Int.MAX_VALUE) 0 else id + 1
+                var id = -1 - (uuid.take(8).toLong(16) and Int.MAX_VALUE.toLong()).toInt()
+                while (id in ids) id = if (id == Int.MIN_VALUE) -1 else id - 1
                 ids[id] = uuid
                 tracks += DesktopTrack(
                     id = id, title = row.optString("title").take(512).ifBlank { "Faixa sem título" },
@@ -149,7 +149,8 @@ internal class TvPhoneLibrary private constructor(context: Context) {
         }
         ensureActive()
         if (account.phoneAccountKey != accountKey || !account.isConnected) throw TvPhoneClosed()
-        val catalog = TvPhoneCatalog(source, logicalOrigin, groupCatalogAlbums(tracks))
+        val albums = groupCatalogAlbums(tracks).map { album -> album.copy(id = "phone:${source.id}:${album.id}") }
+        val catalog = TvPhoneCatalog(source, logicalOrigin, albums)
         selected = Selected(catalog, accountKey, ids, grant)
         catalog
     }

@@ -1,3 +1,9 @@
+## 0.40.0-rc.1 — Biblioteca unificada
+
+- Adicione o celular em **Configurações → Conexões** para ver as duas bibliotecas juntas. As playlists e o Cobre Jam do computador continuam disponíveis.
+- Edições equivalentes aparecem juntas. Abra o menu **Fonte de reprodução** no álbum para escolher entre o computador e o celular.
+- Durante uma falha de rede, a TV pode retomar da mesma posição pela outra cópia autorizada do álbum.
+
 ## 0.39.0-rc.1 — Biblioteca do celular
 
 - Em **Configurações → Conexões**, escolha a biblioteca do computador ou um celular que compartilhou uma pasta com esta TV na mesma conta Cobre ID.
