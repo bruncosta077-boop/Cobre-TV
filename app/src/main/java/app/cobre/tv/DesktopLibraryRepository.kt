@@ -396,7 +396,7 @@ class DesktopLibraryRepository(context: Context) {
     private fun readDiskCover(file: java.io.File, size: CoverSize, memoryKey: String): Bitmap? {
         if (!file.isFile || System.currentTimeMillis() - file.lastModified() >= COVER_CACHE_TTL_MS) return null
         val bitmap = if (file.length() in 1..MAX_COVER_BYTES.toLong())
-            runCatching { decodeScaled(file.readBytes(), size) }.getOrNull() else null
+            runCatching { decodeCover(size) { options -> BitmapFactory.decodeFile(file.path, options) } }.getOrNull() else null
         if (bitmap == null) {
             file.delete()
             return null
@@ -473,15 +473,20 @@ class DesktopLibraryRepository(context: Context) {
     }
 
     /** Capa grande: no máximo ~700 px (limite de memória). Miniatura: a menor redução que ainda mantém ~320 px. */
-    private fun decodeScaled(bytes: ByteArray, size: CoverSize): Bitmap? {
+    private fun decodeScaled(bytes: ByteArray, size: CoverSize): Bitmap? =
+        decodeCover(size) { options -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }
+
+    private fun decodeCover(size: CoverSize, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        decode(bounds)
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        var sample = 1
-        if (size == CoverSize.Thumb) sample = coverSampleSize(longest, size.maxPixels)
-        else while (longest / sample > MAX_COVER_PIXELS) sample *= 2
-        val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val near = coverSampleSize(longest, size.maxPixels)
+        val sample = if (size == CoverSize.Full && longest / near > 1_000) near * 2 else near
+        val bitmap = decode(BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val scaled = scaleToLongestSide(bitmap, size.maxPixels)
+        if (scaled !== bitmap) bitmap.recycle()
+        return scaled
     }
 
     private fun memoryKey(origin: String, trackId: Int, size: CoverSize) =
@@ -544,7 +549,6 @@ class DesktopLibraryRepository(context: Context) {
         private const val CATALOG_CACHE_SCHEMA = 1
         private const val TEMP_CACHE_TTL_MS = 24L * 60 * 60 * 1000
         private const val MAX_COVER_BYTES = 4 * 1024 * 1024
-        private const val MAX_COVER_PIXELS = 700
         private const val COVER_CACHE_BYTES = 48 * 1024 * 1024
         private const val COVER_CACHE_TTL_MS = 90L * 24 * 60 * 60 * 1000
         private const val TOUCH_INTERVAL_MS = 60L * 60 * 1000
@@ -557,7 +561,9 @@ class DesktopLibraryRepository(context: Context) {
         private val coverTrimLock = Any()
 
         /** Cache em memória compartilhado: evita baixar/decodificar a mesma capa a cada rolagem da grade. */
-        private val coverCache = object : android.util.LruCache<String, Bitmap>(COVER_CACHE_BYTES) {
+        private val coverCache = object : android.util.LruCache<String, Bitmap>(
+            (Runtime.getRuntime().maxMemory() / 8).coerceIn(12L * 1024 * 1024, COVER_CACHE_BYTES.toLong()).toInt()
+        ) {
             override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
         }
     }

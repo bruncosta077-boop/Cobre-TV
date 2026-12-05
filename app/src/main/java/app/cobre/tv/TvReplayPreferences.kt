@@ -19,7 +19,10 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.net.URI
 
-internal data class TvAccountReplay(val enabled: Boolean, val lastFmAvailable: Boolean, val lastFmName: String?, val summary: TvReplaySummary?)
+internal data class TvAccountReplay(
+    val enabled: Boolean, val lastFmAvailable: Boolean, val lastFmName: String?, val summary: TvReplaySummary?,
+    val lastFmPending: Int? = null, val lastFmLastSent: Long = 0L,
+)
 
 internal fun parseAccountReplay(payload: JSONObject): TvAccountReplay {
     val summary = payload.optJSONObject("summary")?.let { data ->
@@ -33,7 +36,8 @@ internal fun parseAccountReplay(payload: JSONObject): TvAccountReplay {
         TvReplaySummary(data.optInt("plays"), data.optLong("listeningMinutes"), rank("artists"), rank("albums"), rank("tracks"))
     }
     return TvAccountReplay(payload.optBoolean("enabled"), payload.optBoolean("lastFmAvailable"),
-        payload.optString("lastFmName").takeUnless { it.isBlank() || it == "null" }, summary)
+        payload.optString("lastFmName").takeUnless { it.isBlank() || it == "null" }, summary,
+        payload.optInt("lastFmPending", -1).takeIf { it >= 0 }, payload.optLong("lastFmLastSent", 0L))
 }
 
 @Composable
@@ -55,7 +59,9 @@ internal fun TvReplayPreferences(
         message = null
         scope.launch {
             try {
-                val response = exchange(JSONObject().put("action", action).put("enabled", enabled))
+                val request = JSONObject().put("action", action).put("enabled", enabled)
+                if (action == "summary") request.put("year", java.util.Calendar.getInstance().get(java.util.Calendar.YEAR))
+                val response = exchange(request)
                 if (action == "lastfm-start") link = response.getString("url")
                 else {
                     onChange(parseAccountReplay(response))
@@ -80,7 +86,18 @@ internal fun TvReplayPreferences(
         Text(if (status?.lastFmName != null) "Vinculado a ${status.lastFmName}. Registra as faixas ouvidas nesta TV."
             else "Vincule uma conta para registrar no Last.fm as faixas ouvidas nesta TV.", color = Muted, fontSize = 12.sp)
         if (status?.lastFmName != null) {
-            TvButton("Desvincular Last.fm", { act("lastfm-unlink") }, icon = TvIcon.Close, compact = true, enabled = !busy)
+            status.lastFmPending?.let { waiting ->
+                val last = status.lastFmLastSent.takeIf { it > 0 }?.let {
+                    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it))
+                }
+                Text((last?.let { "Último envio · $it" } ?: "Aguardando o primeiro envio") +
+                    if (waiting > 0) " · ${plural(waiting, "envio pendente", "envios pendentes")}" else "",
+                    color = Muted, fontSize = 11.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvButton("Atualizar status", { act("summary") }, icon = TvIcon.Refresh, compact = true, enabled = !busy)
+                TvButton("Desvincular", { act("lastfm-unlink") }, icon = TvIcon.Close, compact = true, enabled = !busy)
+            }
         } else if (status?.lastFmAvailable == true) {
             if (qr == null) TvButton("Vincular por QR", { act("lastfm-start") }, icon = TvIcon.Computer, compact = true, enabled = !busy)
             else {
@@ -91,7 +108,8 @@ internal fun TvReplayPreferences(
                 }
             }
         } else if (status != null) {
-            Text("Configure as credenciais de aplicativo do Last.fm no Cobre Server para liberar o vínculo.", color = Muted, fontSize = 11.sp)
+            Text("No Cobre Server, abra Configurações → Last.fm e salve a chave e o segredo do aplicativo.", color = Muted, fontSize = 11.sp)
+            TvButton("Verificar configuração", { act("summary") }, icon = TvIcon.Refresh, compact = true, enabled = !busy)
         }
         (message ?: statusError)?.let { Text(it, color = ErrorColor, fontSize = 11.sp) }
     }

@@ -211,16 +211,23 @@ class CobrePlaybackService : MediaSessionService() {
             }
             override fun onPlayerError(error: PlaybackException) = recoverFromError(built, idRepository, error)
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (built !== player) return
+                if (playWhenReady) _vinylTurn.value = false
                 if (!playWhenReady) {
                     recoveryJob?.cancel()
                     recoveryAttempts = 0
-                    _phoneRecovering.value = false
+                    if (_playbackNotice.value?.retrying == true) _playbackNotice.value = null
+                    if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && shouldPauseForVinyl(built)) {
+                        built.seekTo(built.nextMediaItemIndex, 0L)
+                        _vinylTurn.value = true
+                        saveResumeSnapshot()
+                    }
                 }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
                     recoveryAttempts = 0
-                    _phoneRecovering.value = false
+                    _playbackNotice.value = null
                 } else saveResumeSnapshot()
             }
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
@@ -230,14 +237,27 @@ class CobrePlaybackService : MediaSessionService() {
                 TvAudioLevels.clear()
                 recoveryJob?.cancel()
                 recoveryAttempts = 0
-                _phoneRecovering.value = false
+                _playbackNotice.value = null
+                _vinylTurn.value = false
                 saveResumeSnapshot()
             }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = saveResumeSnapshot()
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                        Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED)) {
+                    built.pauseAtEndOfMediaItems = shouldPauseForVinyl(built)
+                }
+            }
         })
         signal = PlaybackSignalObserver()
         built.addAnalyticsListener(signal)
         return built
+    }
+
+    private fun shouldPauseForVinyl(active: Player): Boolean {
+        val next = active.nextMediaItemIndex
+        return next in 0 until active.mediaItemCount && !active.shuffleModeEnabled &&
+            active.repeatMode != Player.REPEAT_MODE_ONE && isVinylBoundary(active.currentMediaItem, active.getMediaItemAt(next))
     }
 
     private fun recoverFromError(active: ExoPlayer, account: TvIdRepository, error: PlaybackException) {
@@ -264,13 +284,17 @@ class CobrePlaybackService : MediaSessionService() {
                 if (playbackCopies != null && useLibraryCopy(active, account, index, position)) return@launch
             }
             // Media3 notifica onPlayerError antes de publicar STATE_IDLE.
-            var wait = if (fromPhone) {
+            var wait = if (fromPhone && failure != PlaybackFailure.Output) {
                 if (terminalPhone || failure !in setOf(PlaybackFailure.Network, PlaybackFailure.Service, PlaybackFailure.Expired)) null
                 else phoneRecoveryDelays.getOrNull(recoveryAttempts++)
             } else recoveryDelay(failure, recoveryAttempts++)
-            if (fromPhone && wait != null) {
-                _phoneRecovering.value = true
-                uri?.let(TvPhoneLibrary.get(this@CobrePlaybackService)::invalidate)
+            if (wait != null) {
+                _playbackNotice.value = TvPlaybackNotice(when {
+                    failure == PlaybackFailure.Output -> "Restabelecendo a saída de áudio…"
+                    fromPhone -> "Reconectando ao celular…"
+                    else -> "Reconectando ao computador…"
+                }, retrying = true)
+                if (fromPhone && failure != PlaybackFailure.Output) uri?.let(TvPhoneLibrary.get(this@CobrePlaybackService)::invalidate)
             }
             while (wait != null) {
                 delay(wait)
@@ -295,10 +319,13 @@ class CobrePlaybackService : MediaSessionService() {
                 active.prepare()
                 return@launch
             }
-            if (fromPhone) {
-                _phoneRecovering.value = false
-                toast(if (terminalPhone) "Verifique o compartilhamento no celular." else "Não foi possível retomar a faixa do celular.")
-            } else toast(failure.message)
+            active.pause()
+            _playbackNotice.value = TvPlaybackNotice(when {
+                failure == PlaybackFailure.Output -> failure.message
+                fromPhone && terminalPhone -> "Confira o compartilhamento no celular."
+                fromPhone -> "Celular indisponível. Aperte Tocar para tentar de novo."
+                else -> failure.message
+            }, retrying = false)
         }
     }
 
@@ -325,7 +352,13 @@ class CobrePlaybackService : MediaSessionService() {
                 item.mediaMetadata.extras?.getBoolean("cobre.copy-fallback") == true) item
             else {
                 val alternateItem = desktopLibrary.mediaItem(origin, alternate, if (fromPhone) host else origin, email)
-                val extras = android.os.Bundle(alternateItem.mediaMetadata.extras).apply { putBoolean("cobre.copy-fallback", true) }
+                val extras = android.os.Bundle(alternateItem.mediaMetadata.extras).apply {
+                    putBoolean("cobre.copy-fallback", true)
+                    item.mediaMetadata.extras?.getString(VINYL_ALBUM)?.let {
+                        putString(VINYL_ALBUM, it)
+                        putInt(VINYL_SIDE, item.mediaMetadata.extras?.getInt(VINYL_SIDE) ?: 0)
+                    }
+                }
                 alternateItem.buildUpon().setMediaMetadata(alternateItem.mediaMetadata.buildUpon().setExtras(extras).build()).build()
             }
         }
@@ -357,6 +390,10 @@ class CobrePlaybackService : MediaSessionService() {
             currentIndex = player.currentMediaItemIndex,
             libraryScopes = entries.map { it.second },
             phoneKeys = entries.map { it.third },
+            vinylSides = (0 until player.mediaItemCount).map {
+                player.getMediaItemAt(it).mediaMetadata.extras?.getInt(VINYL_SIDE) ?: 0
+            },
+            vinylTurn = _vinylTurn.value,
         ) ?: return
         getSharedPreferences(RESUME_PREFS, Context.MODE_PRIVATE).edit().putString(RESUME_KEY, TvResumeCodec.encode(state)).apply()
     }
@@ -410,6 +447,7 @@ class CobrePlaybackService : MediaSessionService() {
         val resumePlayback = previousPlayer.playWhenReady && previousPlayer.playbackState != androidx.media3.common.Player.STATE_ENDED
         val shuffle = previousPlayer.shuffleModeEnabled
         val repeat = previousPlayer.repeatMode
+        val restoreTurn = _vinylTurn.value
         recoveryJob?.cancel()
         recoveryAttempts = 0
         val replacement = buildPlayer(config, TvIdRepository(this))
@@ -424,7 +462,14 @@ class CobrePlaybackService : MediaSessionService() {
             replacement.repeatMode = repeat
             replacement.prepare()
             replacement.playWhenReady = resumePlayback
+            if (restoreTurn && !resumePlayback) restoreVinylTurn()
         }
+    }
+
+    private fun restoreVinylTurn() {
+        if (player.currentMediaItem?.mediaMetadata?.extras?.getInt(VINYL_SIDE) != 2 || player.playWhenReady) return
+        _vinylTurn.value = true
+        saveResumeSnapshot()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -434,7 +479,8 @@ class CobrePlaybackService : MediaSessionService() {
         sleepJob?.cancel()
         recoveryJob?.cancel()
         serviceScope.cancel()
-        _phoneRecovering.value = false
+        _playbackNotice.value = null
+        _vinylTurn.value = false
         activeService = null
         mediaSession?.release()
         mediaSession = null
@@ -452,8 +498,11 @@ class CobrePlaybackService : MediaSessionService() {
 
     companion object {
         private val phoneRecoveryDelays = listOf(500L, 1_500L, 3_000L, 5_000L, 8_000L, 13_000L, 18_000L, 24_000L, 30_000L)
-        private val _phoneRecovering = MutableStateFlow(false)
-        internal val phoneRecovering = _phoneRecovering.asStateFlow()
+        private val _playbackNotice = MutableStateFlow<TvPlaybackNotice?>(null)
+        internal val playbackNotice = _playbackNotice.asStateFlow()
+        private val _vinylTurn = MutableStateFlow(false)
+        internal val vinylTurn = _vinylTurn.asStateFlow()
+        internal fun restoreVinylTurn() = activeService?.restoreVinylTurn()
         private const val GRANT_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
         private const val RESUME_SAVE_INTERVAL_MS = 10_000L
         internal const val RESUME_PREFS = "cobre-tv-resume"

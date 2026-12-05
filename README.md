@@ -6,7 +6,7 @@ O código do Cobre é proprietário e está disponível publicamente para inspe�
 
 Aplicativo para Android TV e Google TV. A TV entra no Cobre ID por QR lido no Mobile ou por código manual. Com a fonte autorizada, o áudio segue do Desktop ou do celular diretamente para a TV. O Server coordena conta, presença e consentimento.
 
-**[Baixar Cobre TV 0.42.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.42.0-rc.1/Cobre-TV-0.42.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.42.0-rc.1)
+**[Baixar Cobre TV 0.43.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.43.0-rc.1/Cobre-TV-0.43.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.43.0-rc.1)
 
 ## O que existe hoje
 
@@ -40,6 +40,7 @@ Aplicativo para Android TV e Google TV. A TV entra no Cobre ID por QR lido no Mo
 - 0.22.0-rc.1 adiciona processamento PCM opcional e ajustável: EQ paramétrico de 16/32 bandas e crossfeed. Gapless permanece automático conforme os metadados; o app não força oversampling nem taxa de saída. “Cobre” aparece somente no cabeçalho da biblioteca; o modo ambiente usa apenas um símbolo pequeno e sem destaque na borda.
 - 0.18.0-rc.1 adicionou escolha de fonte (Sistema/Serif/Mono), tamanho (100–120%) e cor legível, com salvamento e backup. Também ampliou o cache de capas e passou a preservar o catálogo privado por conta/computador.
 - O estado “tocando agora” aparece na Conta Cobre. Desktop e Mobile podem controlar a TV. A transferência usa uma biblioteca comum autorizada, incluindo a pasta compartilhada do celular. O Jam da TV pode usar o computador ou o celular.
+- No álbum, **Lados A/B** permite escolher a primeira faixa do lado B e virar o disco na pausa. **Encarte** pesquisa edições, créditos e contracapas no MusicBrainz e no Cover Art Archive quando você abre essa tela.
 - O backup é um arquivo escolhido pelo usuário. Ainda não há sincronização de configurações com o Cobre Server; senhas, tokens e sessões nunca são incluídos.
 - O DSP personalizado processa PCM. ReplayGain usa as tags disponíveis para reduzir diferenças de volume. VU e espectro são opcionais e dependem de PCM. A taxa de saída é negociada pelo Android e pelo receiver.
 - A TV reabre o catálogo salvo do celular e tenta atualizar em segundo plano. A fila retomada preserva as fontes e aguarda o usuário apertar Tocar. O Cinema exibe letras em tela cheia quando disponíveis.

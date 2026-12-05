@@ -1,3 +1,11 @@
+## 0.43.0-rc.1 — Discos, encarte e Last.fm
+
+- Abra **Lados A/B** no álbum e escolha onde começa o lado B. O player usa o visual de vinil, pausa na virada e mantém a divisão ao retomar a fila.
+- O **Encarte** permite escolher a edição e ver a contracapa, os músicos e os créditos de produção disponíveis no MusicBrainz e no Cover Art Archive.
+- A grade e o carrossel usam menos memória ao carregar capas. Os índices de faixas e artistas são preparados em segundo plano.
+- O player informa qual fonte está reconectando e tenta restabelecer a saída de áudio quando o Android reporta falha ao iniciá-la.
+- Com o Cobre Server 1.17.0, configure as credenciais do Last.fm pelo painel, autorize a conta pelo QR da TV e consulte o último envio e as faixas pendentes. O Last.fm também recebe a faixa que está tocando.
+
 ## 0.42.0-rc.1 — Biblioteca contínua e Cinema
 
 - A TV lembra o celular selecionado e carrega o catálogo e as capas salvas enquanto consulta a rede. A fila pode voltar pausada no mesmo ponto com faixas das duas fontes.

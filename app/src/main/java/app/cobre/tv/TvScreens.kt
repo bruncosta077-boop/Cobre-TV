@@ -68,6 +68,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -824,6 +825,7 @@ internal fun TvAlbumDetailScreen(
     currentTrackId: Int?,
     busy: Boolean,
     onPlayAll: () -> Unit,
+    onPlaySides: (Int) -> Unit,
     onShuffle: () -> Unit,
     onPlayTrack: (Int) -> Unit,
     onArtist: () -> Unit,
@@ -834,9 +836,11 @@ internal fun TvAlbumDetailScreen(
 ) {
     val playFocus = remember { FocusRequester() }
     var sourceMenu by remember(album.id) { mutableStateOf(false) }
+    var vinylMenu by remember(album.id) { mutableStateOf(false) }
+    var booklet by remember(album.id) { mutableStateOf(false) }
     RequestFocusOnShow(playFocus, album.id)
     val year = albumYear(album)
-    val totalSeconds = remember(album.id) { album.tracks.sumOf { it.durationSeconds } }
+    val totalSeconds = remember(album.tracks) { album.tracks.sumOf { it.durationSeconds } }
     Row(modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Column(Modifier.width(220.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             TvCover(
@@ -857,8 +861,13 @@ internal fun TvAlbumDetailScreen(
                 TvIconButton(TvIcon.Star, if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos", onToggleFavorite, active = isFavorite)
                 TvIconButton(TvIcon.Artists, "Sobre a banda", onArtist)
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (album.tracks.size >= 2) TvButton("Lados A/B", { vinylMenu = true }, icon = TvIcon.Vinyl,
+                    enabled = !busy, compact = true)
+                TvButton("Encarte", { booklet = true }, icon = TvIcon.Info, compact = true)
+            }
             if (onPlayPhone != null) TvButton("Fonte de reprodução", { sourceMenu = true },
-                icon = TvIcon.Info, enabled = !busy, compact = true)
+                icon = TvIcon.Computer, enabled = !busy, compact = true)
         }
         LazyColumn(
             Modifier.weight(1f).fillMaxHeight().focusGroup(),
@@ -875,6 +884,9 @@ internal fun TvAlbumDetailScreen(
             }
         }
     }
+    if (vinylMenu && album.tracks.size >= 2) TvVinylSidesDialog(album, onPlay = { split -> vinylMenu = false; onPlaySides(split) },
+        onDismiss = { vinylMenu = false })
+    if (booklet) TvAlbumBooklet(album, origin, token, repository, onDismiss = { booklet = false })
     if (sourceMenu && onPlayPhone != null) Dialog(onDismissRequest = { sourceMenu = false }) {
         val first = remember { FocusRequester() }
         RequestFocusOnShow(first)
@@ -885,6 +897,30 @@ internal fun TvAlbumDetailScreen(
             Text("Fonte de reprodução", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             TvButton("Computador", { sourceMenu = false; onPlayAll() }, icon = TvIcon.Computer, focusRequester = first)
             TvButton("Celular", { sourceMenu = false; onPlayPhone() }, icon = TvIcon.Play)
+        }
+    }
+}
+
+@Composable
+private fun TvVinylSidesDialog(album: DesktopAlbum, onPlay: (Int) -> Unit, onDismiss: () -> Unit) {
+    var split by remember(album.tracks) { mutableIntStateOf(suggestVinylSplit(album.tracks)) }
+    val playFocus = remember { FocusRequester() }
+    Dialog(onDismissRequest = onDismiss) {
+        RequestFocusOnShow(playFocus)
+        Column(Modifier.width(395.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp)) {
+            Text("Lados A e B", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Lado A · ${plural(split, "faixa", "faixas")}", color = Muted, fontSize = 13.sp)
+            Text("Lado B começa em ${split + 1}. ${album.tracks[split].title}", color = TextPrimary,
+                fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvButton("Faixa anterior", { split-- }, icon = TvIcon.Previous, enabled = split > 1, compact = true)
+                TvButton("Próxima faixa", { split++ }, icon = TvIcon.Next, enabled = split < album.tracks.lastIndex, compact = true)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvButton("Tocar lado A", { onPlay(split) }, icon = TvIcon.Play, primary = true, focusRequester = playFocus)
+                TvButton("Voltar", onDismiss, compact = true)
+            }
         }
     }
 }
@@ -1098,6 +1134,8 @@ internal fun TvNowPlayingScreen(
     onToggleLyrics: () -> Unit,
     vinyl: Boolean,
     onToggleVinyl: () -> Unit,
+    vinylSide: Int,
+    vinylTurn: Boolean,
     cinema: Boolean,
     onToggleCinema: () -> Unit,
     meter: TvMeter,
@@ -1133,6 +1171,10 @@ internal fun TvNowPlayingScreen(
                 Spacer(Modifier.width(8.dp))
                 TvIconButton(TvIcon.Back, "Voltar à biblioteca", onBack, size = 40.dp, iconSize = 20.dp)
                 TvLabel("TOCANDO AGORA", Modifier.padding(start = 12.dp).weight(1f))
+                if (vinylSide > 0) {
+                    TvPill(if (vinylTurn) "Vire o disco" else if (vinylSide == 1) "Lado A" else "Lado B")
+                    Spacer(Modifier.width(8.dp))
+                }
                 val sleepLeft = sleepRemainingMs()
                 if (sleepLeft > 0L) {
                     TvPill(formatSleepRemaining(sleepLeft))
@@ -1217,7 +1259,7 @@ internal fun TvNowPlayingScreen(
                 if (!jamOrder) TvIconButton(TvIcon.Shuffle, "Aleatório", onToggleShuffle, size = 48.dp, active = shuffle)
                 TvIconButton(TvIcon.Previous, "Faixa anterior", onPrevious, size = 52.dp, iconSize = 24.dp)
                 TvIconButton(
-                    if (playing) TvIcon.Pause else TvIcon.Play, if (playing) "Pausar" else "Tocar", onPlayPause,
+                    if (playing) TvIcon.Pause else TvIcon.Play, if (vinylTurn) "Virar para o lado B" else if (playing) "Pausar" else "Tocar", onPlayPause,
                     size = 64.dp, iconSize = 30.dp, primary = true, focusRequester = playFocus,
                 )
                 TvIconButton(TvIcon.Next, "Próxima faixa", onNext, size = 52.dp, iconSize = 24.dp)

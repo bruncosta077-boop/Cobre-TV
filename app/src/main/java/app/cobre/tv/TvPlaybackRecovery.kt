@@ -8,6 +8,7 @@ internal enum class PlaybackFailure(val wireCode: String, val message: String) {
     Expired("authorization", "O acesso ao computador precisa ser renovado."),
     Denied("authorization", "Verifique a autorização deste aparelho no Desktop."),
     Service("desktop_service", "O serviço de áudio do computador está indisponível."),
+    Output("track", "Verifique a saída de áudio da TV e toque novamente."),
     Track("track", "Não foi possível reproduzir esta faixa."),
 }
 
@@ -22,6 +23,8 @@ internal fun playbackFailure(code: Int, status: Int?): PlaybackFailure = when {
     status == 403 -> PlaybackFailure.Denied
     status == 408 || status == 429 || status != null && status in 500..599 -> PlaybackFailure.Service
     status != null -> PlaybackFailure.Track
+    code == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
+        code == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED -> PlaybackFailure.Output
     code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
         code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
         code == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
@@ -32,5 +35,8 @@ internal fun playbackFailure(code: Int, status: Int?): PlaybackFailure = when {
 internal fun recoveryDelay(failure: PlaybackFailure, attempts: Int): Long? = when (failure) {
     PlaybackFailure.Network, PlaybackFailure.Service -> listOf(1_000L, 3_000L, 7_000L, 15_000L).getOrNull(attempts)
     PlaybackFailure.Expired -> listOf(400L, 2_000L, 5_000L).getOrNull(attempts)
+    PlaybackFailure.Output -> listOf(500L, 1_500L).getOrNull(attempts)
     PlaybackFailure.Denied, PlaybackFailure.Track -> null
 }
+
+internal data class TvPlaybackNotice(val message: String, val retrying: Boolean)

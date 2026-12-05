@@ -58,9 +58,7 @@ import androidx.tv.material3.Text
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 internal enum class TvAlbumLayout(val key: String, val label: String) {
     Round("round", "Redondas"),
@@ -110,13 +108,12 @@ internal fun TvRecordCarousel(
     }
     LaunchedEffect(albums, pager, origin, token, repository) {
         if (token.isBlank() && !origin.startsWith("$TV_PHONE_SCHEME://")) return@LaunchedEffect
-        snapshotFlow { pager.targetPage }.collectLatest { target ->
-            delay(100)
-            coroutineScope {
-                for (offset in listOf(-1, 1, -2, 2)) {
-                    val trackId = albums.getOrNull(target + offset)?.coverTrackId ?: continue
-                    launch { repository.loadCover(origin, trackId, token, CoverSize.Thumb) }
-                }
+        snapshotFlow { if (pager.isScrollInProgress) null else pager.settledPage }.collectLatest { target ->
+            if (target == null) return@collectLatest
+            delay(160)
+            for (offset in listOf(1, -1)) {
+                val trackId = albums.getOrNull(target + offset)?.coverTrackId ?: continue
+                repository.loadCover(origin, trackId, token, CoverSize.Thumb)
             }
         }
     }
@@ -153,7 +150,7 @@ internal fun TvRecordCarousel(
                     Key.DirectionRight -> { move(1); true }
                     Key.DirectionUp -> onNavigateToolbar?.let { it(); true } ?: false
                     Key.DirectionCenter, Key.Enter -> {
-                        if (event.nativeKeyEvent.repeatCount == 0) openAlbum(albums[(requestedPage ?: index).coerceIn(albums.indices)])
+                        if (event.nativeKeyEvent.repeatCount == 0) openAlbum(selected)
                         true
                     }
                     else -> false

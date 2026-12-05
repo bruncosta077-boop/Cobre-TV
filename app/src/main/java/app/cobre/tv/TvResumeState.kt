@@ -23,6 +23,8 @@ internal data class TvResumeState(
     val libraryScope: String? = null,
     val libraryScopes: List<String> = emptyList(),
     val phoneKeys: List<String?> = emptyList(),
+    val vinylSides: List<Int> = emptyList(),
+    val vinylTurn: Boolean = false,
 )
 
 internal object TvResumeCodec {
@@ -39,16 +41,21 @@ internal object TvResumeCodec {
         currentIndex: Int = queueIds.indexOf(currentId),
         libraryScopes: List<String> = emptyList(),
         phoneKeys: List<String?> = emptyList(),
+        vinylSides: List<Int> = emptyList(),
+        vinylTurn: Boolean = false,
     ): TvResumeState? {
         if (queueIds.isEmpty() || currentId == null) return null
         if (queueIds.getOrNull(currentIndex) != currentId) return null
         if (libraryScopes.isNotEmpty() && libraryScopes.size != queueIds.size) return null
         if (phoneKeys.isNotEmpty() && (libraryScopes.isEmpty() || phoneKeys.size != queueIds.size)) return null
+        if (vinylSides.isNotEmpty() && vinylSides.size != queueIds.size) return null
         val start = if (queueIds.size <= MAX_QUEUE) 0 else (currentIndex - MAX_QUEUE / 4).coerceIn(0, queueIds.size - MAX_QUEUE)
         val end = minOf(queueIds.size, start + MAX_QUEUE)
         return TvResumeState(queueIds.subList(start, end), currentIndex - start, positionMs.coerceAtLeast(0L),
             shuffle, repeatMode, libraryScope, libraryScopes.takeIf { it.isNotEmpty() }?.subList(start, end).orEmpty(),
-            phoneKeys.takeIf { it.isNotEmpty() }?.subList(start, end).orEmpty())
+            phoneKeys.takeIf { it.isNotEmpty() }?.subList(start, end).orEmpty(),
+            vinylSides.takeIf { it.any { side -> side > 0 } }?.subList(start, end).orEmpty(),
+            vinylTurn && vinylSides.getOrNull(currentIndex) == 2)
     }
 
     fun encode(state: TvResumeState): String = JSONObject()
@@ -56,6 +63,8 @@ internal object TvResumeCodec {
         .put("libraryScope", state.libraryScope)
         .put("libraryScopes", state.libraryScopes.takeIf { it.isNotEmpty() }?.let(::JSONArray))
         .put("phoneKeys", state.phoneKeys.takeIf { it.any { key -> key != null } }?.let(::JSONArray))
+        .put("vinylSides", state.vinylSides.takeIf { it.isNotEmpty() }?.let(::JSONArray))
+        .put("vinylTurn", state.vinylTurn)
         .put("ids", JSONArray(state.trackIds))
         .put("index", state.index)
         .put("positionMs", state.positionMs)
@@ -86,15 +95,22 @@ internal object TvResumeCodec {
                     if (values.isNull(slot)) null else values.getString(slot).also { require(ids[slot] < 0 && it.matches(validScope)) }
                 }
             }.orEmpty()
+            val sides = root.optJSONArray("vinylSides")?.let { values ->
+                if (values.length() != ids.size) return null
+                ids.indices.map { values.getInt(it).also { side -> require(side in 0..2) } }
+            }.orEmpty()
+            val index = root.optInt("index").coerceIn(0, ids.size - 1)
             TvResumeState(
                 trackIds = ids,
-                index = root.optInt("index").coerceIn(0, ids.size - 1),
+                index = index,
                 positionMs = root.optLong("positionMs").coerceAtLeast(0L),
                 shuffle = root.optBoolean("shuffle"),
                 repeatMode = root.optInt("repeat").coerceIn(0, 2),
                 libraryScope = scope,
                 libraryScopes = scopes,
                 phoneKeys = keys,
+                vinylSides = sides,
+                vinylTurn = root.optBoolean("vinylTurn") && sides.getOrNull(index) == 2,
             )
         }.getOrNull()
     }

@@ -287,7 +287,7 @@ private fun CobreTvContent(
     var phoneCatalog by remember(phoneLibrary) { mutableStateOf(phoneLibrary.currentCatalog()) }
     var phoneManuallySelected by remember { mutableStateOf(false) }
     var phoneSources by remember { mutableStateOf(emptyList<TvPhoneSource>()) }
-    val phoneRecovering by CobrePlaybackService.phoneRecovering.collectAsState()
+    val playbackNotice by CobrePlaybackService.playbackNotice.collectAsState()
     val desktopDiscovery = remember(context) { DesktopDiscovery(context) }
     val scope = rememberCoroutineScope()
     val favoritesPrefs = remember(context) { context.getSharedPreferences("cobre-tv-favorites", android.content.Context.MODE_PRIVATE) }
@@ -371,6 +371,13 @@ private fun CobreTvContent(
     var ambientEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("ambient-enabled", true)) }
     var ambientDelayMinutes by remember { mutableIntStateOf(settingsPrefs.getInt("ambient-delay-minutes", 5)) }
     var showAmbient by remember { mutableStateOf(false) }
+    val vinylTurn by CobrePlaybackService.vinylTurn.collectAsState()
+    LaunchedEffect(vinylTurn) {
+        if (vinylTurn && showAmbient) {
+            showAmbient = false
+            showNowPlaying = true
+        }
+    }
     var lastInteractionAtMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var lyrics by remember { mutableStateOf<TvLyrics?>(null) }
     var playerPositionMs by remember { mutableLongStateOf(0L) }
@@ -444,7 +451,11 @@ private fun CobreTvContent(
     var resumeAttempted by remember { mutableStateOf(false) }
     val resumePrefs = remember(context) { context.getSharedPreferences(CobrePlaybackService.RESUME_PREFS, android.content.Context.MODE_PRIVATE) }
     // Faixa pelo mediaId: continua certa após mover/remover itens da fila, aplicar o EQ ou reabrir o app tocando.
-    val trackIndexMap = remember(desktopAlbums, phoneAlbums) { buildTrackIndex(desktopAlbums + phoneAlbums) }
+    val emptyTrackIndex = remember { buildTrackIndex(emptyList()) }
+    val indexedTracks by produceState<Triple<List<DesktopAlbum>, List<DesktopAlbum>, TvTrackIndex>?>(null, desktopAlbums, phoneAlbums) {
+        value = Triple(desktopAlbums, phoneAlbums, withContext(Dispatchers.Default) { buildTrackIndex(desktopAlbums + phoneAlbums) })
+    }
+    val trackIndexMap = indexedTracks?.takeIf { it.first === desktopAlbums && it.second === phoneAlbums }?.third ?: emptyTrackIndex
 
     fun applyAudioDsp(config: TvAudioDspConfig) {
         audioDspConfig = config
@@ -830,7 +841,7 @@ private fun CobreTvContent(
         }
     }
 
-    fun playAlbum(album: DesktopAlbum, startIndex: Int = 0, positionMs: Long = 0L) {
+    fun playAlbum(album: DesktopAlbum, startIndex: Int = 0, positionMs: Long = 0L, vinylSplit: Int? = null) {
         val usesComputer = album.tracks.any { it.id >= 0 }
         if (usesComputer && (desktopAddress.isBlank() || idRepository.desktopGrantId == null)) {
             connectionMessage = "Conecte e autorize o computador antes de reproduzir."
@@ -846,7 +857,12 @@ private fun CobreTvContent(
                     activeGrantToken = grant.token
                     CobrePlaybackService.updateAuthorization(grant.token)
                 }
-                val items = album.tracks.map(::mediaItemFor)
+                val queue = album.tracks.map(::mediaItemFor)
+                val items = if (vinylSplit != null) markVinylSides(queue, vinylSplit) else queue
+                if (vinylSplit != null) {
+                    playerVinyl = true
+                    playerMeter = TvMeter.Off
+                }
                 val firstIndex = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
                 player.setMediaItems(items, firstIndex, positionMs.coerceAtLeast(0))
                 trackIndex = firstIndex
@@ -1081,10 +1097,17 @@ private fun CobreTvContent(
         resumeAttempted = true
         val matchedIndex = tracks.indexOfFirst { it.first == state.index }
         val start = matchedIndex.coerceAtLeast(0)
-        player.setMediaItems(tracks.map { mediaItemFor(it.second) }, start, if (matchedIndex < 0) 0L else state.positionMs)
+        val vinylAlbum = java.util.UUID.randomUUID().toString()
+        val items = tracks.map { (index, track) ->
+            val item = mediaItemFor(track)
+            val side = state.vinylSides.getOrNull(index)
+            if (side == 1 || side == 2) item.withVinylSide(vinylAlbum, side) else item
+        }
+        player.setMediaItems(items, start, if (matchedIndex < 0) 0L else state.positionMs)
         player.shuffleModeEnabled = state.shuffle
         player.repeatMode = state.repeatMode
         trackIndex = start
+        if (matchedIndex >= 0 && state.vinylTurn) CobrePlaybackService.restoreVinylTurn()
         // Sem prepare() aqui: nada é baixado até o usuário apertar tocar.
     }
 
@@ -1143,7 +1166,10 @@ private fun CobreTvContent(
         player.getMediaItemAt(nextIndex).mediaMetadata.title?.toString()
     } else null
     val remainingTracks = if (hasQueue && !shuffleEnabled) (player.mediaItemCount - trackIndex - 1).coerceAtLeast(0) else null
-    val artistEntries = remember(albums) { buildArtistEntries(albums) }
+    val indexedArtists by produceState<Pair<List<DesktopAlbum>, List<TvArtistEntry>>?>(null, albums) {
+        value = albums to withContext(Dispatchers.Default) { buildArtistEntries(albums) }
+    }
+    val artistEntries = indexedArtists?.takeIf { it.first === albums }?.second.orEmpty()
     val legacyFavoriteAliases = remember(albums) {
         albums.flatMap { album -> album.legacyFavoriteIds().map { it to album.id } }
             .groupBy({ it.first }, { it.second }).mapNotNull { (old, ids) -> ids.singleOrNull()?.let { old to it } }.toMap()
@@ -1190,7 +1216,7 @@ private fun CobreTvContent(
         settingsPrefs.edit().putInt("repeat-mode", repeatMode).apply()
     }
     fun togglePlayPause() {
-        if (player.isPlaying || (phoneRecovering && player.playWhenReady)) player.pause()
+        if (player.isPlaying || (playbackNotice?.retrying == true && player.playWhenReady)) player.pause()
         else {
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
             player.play()
@@ -1294,6 +1320,8 @@ private fun CobreTvContent(
                 onToggleLyrics = ::togglePlayerLyrics,
                 vinyl = playerVinyl,
                 onToggleVinyl = ::togglePlayerVinyl,
+                vinylSide = player.currentMediaItem?.mediaMetadata?.extras?.getInt(VINYL_SIDE) ?: 0,
+                vinylTurn = vinylTurn,
                 cinema = cinema,
                 onToggleCinema = { cinema = !cinema },
                 meter = playerMeter.takeIf { audioDspConfig.audioMetersEnabled } ?: TvMeter.Off,
@@ -1418,6 +1446,7 @@ private fun CobreTvContent(
                                 currentTrackId = currentTrack?.id,
                                 busy = busy,
                                 onPlayAll = { setShuffle(false); playAlbum(openAlbum) },
+                                onPlaySides = { split -> setShuffle(false); playAlbum(openAlbum, vinylSplit = split) },
                                 onShuffle = { setShuffle(true); playAlbum(openAlbum, kotlin.random.Random.nextInt(openAlbum.tracks.size)) },
                                 onPlayTrack = { index -> playAlbum(openAlbum, index) },
                                 onArtist = { viewingArtist = openAlbum.artist },
@@ -1516,9 +1545,8 @@ private fun CobreTvContent(
         if (showAmbient) {
             TvAmbientScreen(title = currentTitle, artist = currentArtist, cover = playerCover, accent = albumAccent)
         }
-        if (phoneRecovering) {
-            Text("Reconectando ao celular…", color = TextPrimary, fontSize = 12.sp,
-                modifier = Modifier.align(Alignment.TopEnd).padding(24.dp))
+        playbackNotice?.let { notice ->
+            TvPill(notice.message, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
         }
     }
 
