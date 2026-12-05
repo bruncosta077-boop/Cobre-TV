@@ -3,6 +3,7 @@ package app.cobre.tv
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.media3.common.AudioAttributes
@@ -39,12 +40,15 @@ import kotlinx.coroutines.flow.asStateFlow
 class CobrePlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private lateinit var httpFactory: DefaultHttpDataSource.Factory
+    @Volatile private var desktopAuthorization: Pair<String, Map<String, String>>? = null
     private val desktopLibrary by lazy { DesktopLibraryRepository(this) }
     private var mediaSession: MediaSession? = null
     private val streamMetrics = TvStreamMetrics()
     private var signal = PlaybackSignalObserver()
     private var recoveryAttempts = 0
     private var recoveryJob: Job? = null
+    private var lastPlaybackStartMs: Long? = null
+    private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     private var sleepJob: Job? = null
     private var sleepVolume = 1f
     private var replayVolume = 1f
@@ -184,7 +188,7 @@ class CobrePlaybackService : MediaSessionService() {
         val phone = TvPhoneLibrary.get(this)
         val built = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(
-                DataSource.Factory { TvLibraryDataSource(desktop, phone) },
+                DataSource.Factory { TvLibraryDataSource(desktop, phone, ::desktopRequestHeaders) },
                 DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
                     .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
             ))
@@ -216,7 +220,10 @@ class CobrePlaybackService : MediaSessionService() {
                 if (!playWhenReady) {
                     recoveryJob?.cancel()
                     recoveryAttempts = 0
-                    if (_playbackNotice.value?.retrying == true) _playbackNotice.value = null
+                    lastPlaybackStartMs = null
+                    _playbackNotice.value?.takeIf { it.retrying }?.let {
+                        _playbackNotice.value = it.copy(retrying = false, waitingForNetwork = false)
+                    }
                     if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && shouldPauseForVinyl(built)) {
                         built.seekTo(built.nextMediaItemIndex, 0L)
                         _vinylTurn.value = true
@@ -226,7 +233,7 @@ class CobrePlaybackService : MediaSessionService() {
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
-                    recoveryAttempts = 0
+                    lastPlaybackStartMs = SystemClock.elapsedRealtime()
                     _playbackNotice.value = null
                 } else saveResumeSnapshot()
             }
@@ -237,6 +244,7 @@ class CobrePlaybackService : MediaSessionService() {
                 TvAudioLevels.clear()
                 recoveryJob?.cancel()
                 recoveryAttempts = 0
+                lastPlaybackStartMs = null
                 _playbackNotice.value = null
                 _vinylTurn.value = false
                 saveResumeSnapshot()
@@ -261,13 +269,32 @@ class CobrePlaybackService : MediaSessionService() {
     }
 
     private fun recoverFromError(active: ExoPlayer, account: TvIdRepository, error: PlaybackException) {
-        if (active !== player || !active.playWhenReady) return
+        if (active !== player) return
+        val failure = playbackFailure(error)
+        if (lastPlaybackStartMs?.let { SystemClock.elapsedRealtime() - it >= 5_000L } == true) recoveryAttempts = 0
+        lastPlaybackStartMs = null
+        saveResumeSnapshot()
+        if (!active.playWhenReady) {
+            _playbackNotice.value = TvPlaybackNotice(failure, active.currentMediaItem?.localConfiguration?.uri?.scheme == TV_PHONE_SCHEME, false)
+            return
+        }
+        restartTrack(active, account, failure)
+    }
+
+    private fun retryFailedTrack(): Boolean {
+        val notice = _playbackNotice.value ?: return false
+        if (notice.retrying || player.playbackState != Player.STATE_IDLE || player.currentMediaItem == null) return false
+        recoveryAttempts = 0
+        player.play()
+        restartTrack(player, TvIdRepository(this), notice.failure, manually = true)
+        return true
+    }
+
+    private fun restartTrack(active: ExoPlayer, account: TvIdRepository, failure: PlaybackFailure, manually: Boolean = false) {
         val item = active.currentMediaItem ?: return
         val uri = item.localConfiguration?.uri
         val fromPhone = uri?.scheme == TV_PHONE_SCHEME
-        val failure = playbackFailure(error)
-        val terminalPhone = fromPhone && generateSequence(error.cause) { it.cause }
-            .any { it is TvPhoneClosed || it is TvPhoneTrackUnavailable }
+        val connectionFailure = failure in setOf(PlaybackFailure.Network, PlaybackFailure.Service, PlaybackFailure.Expired, PlaybackFailure.Sharing)
         val position = active.currentPosition.coerceAtLeast(0L)
         val index = active.currentMediaItemIndex
         val host = account.desktopHostId
@@ -278,25 +305,36 @@ class CobrePlaybackService : MediaSessionService() {
             (fromPhone || (account.desktopHostId == host && account.desktopGrantId == grant && account.desktopOrigin == origin))
         recoveryJob?.cancel()
         recoveryJob = serviceScope.launch {
-            if (failure in setOf(PlaybackFailure.Network, PlaybackFailure.Service) || terminalPhone) {
+            val canSwitch = connectionFailure && failure != PlaybackFailure.Expired
+            val offline = failure == PlaybackFailure.Network && connectivity?.let { it.activeNetwork == null } == true
+            if (canSwitch && !offline) {
                 delay(250)
                 if (!isCurrent()) return@launch
-                if (playbackCopies != null && useLibraryCopy(active, account, index, position)) return@launch
+                if (useLibraryCopy(active, account, index, position)) return@launch
             }
             // Media3 notifica onPlayerError antes de publicar STATE_IDLE.
-            var wait = if (fromPhone && failure != PlaybackFailure.Output) {
-                if (terminalPhone || failure !in setOf(PlaybackFailure.Network, PlaybackFailure.Service, PlaybackFailure.Expired)) null
-                else phoneRecoveryDelays.getOrNull(recoveryAttempts++)
-            } else recoveryDelay(failure, recoveryAttempts++)
+            var wait = when {
+                manually -> 0L
+                fromPhone && failure != PlaybackFailure.Output -> if (connectionFailure && failure != PlaybackFailure.Sharing)
+                    phoneRecoveryDelays.getOrNull(recoveryAttempts++) else null
+                else -> recoveryDelay(failure, recoveryAttempts++)
+            }
             if (wait != null) {
-                _playbackNotice.value = TvPlaybackNotice(when {
-                    failure == PlaybackFailure.Output -> "Restabelecendo a saída de áudio…"
-                    fromPhone -> "Reconectando ao celular…"
-                    else -> "Reconectando ao computador…"
-                }, retrying = true)
-                if (fromPhone && failure != PlaybackFailure.Output) uri?.let(TvPhoneLibrary.get(this@CobrePlaybackService)::invalidate)
+                _playbackNotice.value = TvPlaybackNotice(failure, fromPhone, retrying = true)
+                if (fromPhone && connectionFailure) uri?.let(TvPhoneLibrary.get(this@CobrePlaybackService)::invalidate)
             }
             while (wait != null) {
+                if (failure == PlaybackFailure.Network && connectivity?.let { it.activeNetwork == null } == true) {
+                    _playbackNotice.value = TvPlaybackNotice(failure, fromPhone, retrying = true, waitingForNetwork = true)
+                    val deadline = SystemClock.elapsedRealtime() + 90_000L
+                    while (connectivity?.let { it.activeNetwork == null } == true && SystemClock.elapsedRealtime() < deadline) {
+                        delay(500)
+                        if (!isCurrent()) return@launch
+                    }
+                    if (connectivity?.let { it.activeNetwork == null } == true) break
+                    if (canSwitch && useLibraryCopy(active, account, index, position)) return@launch
+                    _playbackNotice.value = TvPlaybackNotice(failure, fromPhone, retrying = true)
+                }
                 delay(wait)
                 if (!isCurrent()) return@launch
                 if (!fromPhone && failure == PlaybackFailure.Expired) {
@@ -307,7 +345,11 @@ class CobrePlaybackService : MediaSessionService() {
                     } catch (canceled: kotlinx.coroutines.CancellationException) {
                         throw canceled
                     } catch (denied: TvIdException) {
-                        if (denied.status in setOf(401, 403, 404)) break
+                        if (denied.status in setOf(401, 403, 404)) {
+                            active.pause()
+                            _playbackNotice.value = TvPlaybackNotice(PlaybackFailure.Denied, phone = false, retrying = false)
+                            return@launch
+                        }
                         wait = recoveryDelay(failure, recoveryAttempts++)
                         continue
                     } catch (_: Exception) {
@@ -319,13 +361,9 @@ class CobrePlaybackService : MediaSessionService() {
                 active.prepare()
                 return@launch
             }
+            if (!isCurrent()) return@launch
             active.pause()
-            _playbackNotice.value = TvPlaybackNotice(when {
-                failure == PlaybackFailure.Output -> failure.message
-                fromPhone && terminalPhone -> "Confira o compartilhamento no celular."
-                fromPhone -> "Celular indisponível. Aperte Tocar para tentar de novo."
-                else -> failure.message
-            }, retrying = false)
+            _playbackNotice.value = TvPlaybackNotice(failure, fromPhone, retrying = false)
         }
     }
 
@@ -338,33 +376,27 @@ class CobrePlaybackService : MediaSessionService() {
         val current = active.currentMediaItem ?: return false
         val id = current.mediaId.toIntOrNull() ?: return false
         if (current.mediaMetadata.extras?.getBoolean("cobre.copy-fallback") == true ||
-            current.mediaMetadata.extras?.getString(JAM_ROOM) != null || copies.tracks[id] == null) return false
+            current.mediaMetadata.extras?.getString(JAM_ROOM) != null) return false
         val uri = current.localConfiguration?.uri ?: return false
         val fromPhone = uri.scheme == TV_PHONE_SCHEME
         if (fromPhone != (id < 0)) return false
         val origin = if (fromPhone) account.desktopOrigin else phone.origin
         if (origin.isBlank() || (fromPhone && account.desktopGrantToken.isNullOrBlank())) return false
+        val alternate = copies.tracks[id] ?: return false
         if (fromPhone) setAuthorization(account.desktopGrantToken.orEmpty())
-        val updated = (0 until active.mediaItemCount).map { slot ->
-            val item = active.getMediaItemAt(slot)
-            val alternate = item.mediaId.toIntOrNull()?.let(copies.tracks::get)
-            if (alternate == null || (item.localConfiguration?.uri?.scheme == TV_PHONE_SCHEME) != fromPhone ||
-                item.mediaMetadata.extras?.getBoolean("cobre.copy-fallback") == true) item
-            else {
-                val alternateItem = desktopLibrary.mediaItem(origin, alternate, if (fromPhone) host else origin, email)
-                val extras = android.os.Bundle(alternateItem.mediaMetadata.extras).apply {
-                    putBoolean("cobre.copy-fallback", true)
-                    item.mediaMetadata.extras?.getString(VINYL_ALBUM)?.let {
-                        putString(VINYL_ALBUM, it)
-                        putInt(VINYL_SIDE, item.mediaMetadata.extras?.getInt(VINYL_SIDE) ?: 0)
-                    }
-                }
-                alternateItem.buildUpon().setMediaMetadata(alternateItem.mediaMetadata.buildUpon().setExtras(extras).build()).build()
+        val alternateItem = desktopLibrary.mediaItem(origin, alternate, if (fromPhone) host else origin, email)
+        val extras = android.os.Bundle(alternateItem.mediaMetadata.extras).apply {
+            putBoolean("cobre.copy-fallback", true)
+            current.mediaMetadata.extras?.getString(VINYL_ALBUM)?.let {
+                putString(VINYL_ALBUM, it)
+                putInt(VINYL_SIDE, current.mediaMetadata.extras?.getInt(VINYL_SIDE) ?: 0)
             }
         }
-        active.setMediaItems(updated, index, position)
+        val replacement = alternateItem.buildUpon()
+            .setMediaMetadata(alternateItem.mediaMetadata.buildUpon().setExtras(extras).build()).build()
+        active.replaceMediaItem(index, replacement)
+        active.seekTo(index, position)
         active.prepare()
-        toast(if (fromPhone) "Reprodução retomada pelo computador." else "Reprodução retomada pelo celular.")
         return true
     }
 
@@ -489,17 +521,21 @@ class CobrePlaybackService : MediaSessionService() {
     }
 
     private fun setAuthorization(token: String) {
-        if (token.isNotBlank()) {
-            httpFactory.setDefaultRequestProperties(
-                mapOf("X-Cobre-Audio" to "android", "Authorization" to "Bearer $token", "Cache-Control" to "no-store"),
-            )
-        }
+        val origin = TvIdRepository(this).desktopOrigin
+        desktopAuthorization = if (token.isBlank() || origin.isBlank()) null else origin to
+            mapOf("X-Cobre-Audio" to "android", "Authorization" to "Bearer $token", "Cache-Control" to "no-store")
+    }
+
+    private fun desktopRequestHeaders(uri: android.net.Uri): Map<String, String> {
+        val origin = "${uri.scheme}://${uri.encodedAuthority}"
+        return desktopAuthorization?.takeIf { it.first == origin }?.second.orEmpty()
     }
 
     companion object {
         private val phoneRecoveryDelays = listOf(500L, 1_500L, 3_000L, 5_000L, 8_000L, 13_000L, 18_000L, 24_000L, 30_000L)
         private val _playbackNotice = MutableStateFlow<TvPlaybackNotice?>(null)
         internal val playbackNotice = _playbackNotice.asStateFlow()
+        internal fun retryPlayback(): Boolean = activeService?.retryFailedTrack() == true
         private val _vinylTurn = MutableStateFlow(false)
         internal val vinylTurn = _vinylTurn.asStateFlow()
         internal fun restoreVinylTurn() = activeService?.restoreVinylTurn()

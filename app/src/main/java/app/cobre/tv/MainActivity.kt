@@ -287,6 +287,8 @@ private fun CobreTvContent(
     var phoneCatalog by remember(phoneLibrary) { mutableStateOf(phoneLibrary.currentCatalog()) }
     var phoneManuallySelected by remember { mutableStateOf(false) }
     var phoneSources by remember { mutableStateOf(emptyList<TvPhoneSource>()) }
+    var checkingPhoneSources by remember { mutableStateOf(false) }
+    var phoneSourceMessage by remember { mutableStateOf("") }
     val playbackNotice by CobrePlaybackService.playbackNotice.collectAsState()
     val desktopDiscovery = remember(context) { DesktopDiscovery(context) }
     val scope = rememberCoroutineScope()
@@ -301,6 +303,8 @@ private fun CobreTvContent(
 
     var serverAddress by remember { mutableStateOf(idRepository.serverUrl) }
     var desktopAddress by remember { mutableStateOf(idRepository.desktopOrigin) }
+    var serverDraft by remember(serverAddress) { mutableStateOf(serverAddress) }
+    var desktopDraft by remember(desktopAddress) { mutableStateOf(desktopAddress) }
     var tailscaleHost by remember { mutableStateOf("") }
     var accountEmail by remember { mutableStateOf(idRepository.savedEmail) }
     fun playlistScope() = Triple(desktopAddress, accountEmail, idRepository.desktopGrantId)
@@ -311,6 +315,9 @@ private fun CobreTvContent(
     var desktopHosts by remember { mutableStateOf(emptyList<TvDesktopHost>()) }
     var nearbyDesktops by remember { mutableStateOf(emptyList<NearbyDesktop>()) }
     var desktopAlbums by remember { mutableStateOf(emptyList<DesktopAlbum>()) }
+    var desktopLink by remember { mutableStateOf(TvLibraryLink.Unchecked) }
+    var phoneLink by remember { mutableStateOf(TvLibraryLink.Unchecked) }
+    var connectionRefresh by remember { mutableIntStateOf(0) }
     val phoneAlbums = phoneCatalog?.albums.orEmpty()
     val merged by produceState<Triple<List<DesktopAlbum>, List<DesktopAlbum>, TvCatalogMerge>?>(null, desktopAlbums, phoneAlbums) {
         value = Triple(desktopAlbums, phoneAlbums, withContext(Dispatchers.Default) { mergeTvCatalogs(desktopAlbums, phoneAlbums) })
@@ -325,13 +332,13 @@ private fun CobreTvContent(
     var connectionError by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var showConnectionsDialog by remember { mutableStateOf(false) }
-    var settingsCategory by remember { mutableStateOf("Conta") }
+    var settingsCategory by remember { mutableStateOf("Conexões") }
     var accountReplay by remember(serverAddress, accountEmail) { mutableStateOf<TvAccountReplay?>(null) }
     var replayError by remember(serverAddress, accountEmail) { mutableStateOf<String?>(null) }
     var localReplay by remember { mutableStateOf(false) }
     var replayRefresh by remember { mutableIntStateOf(0) }
     fun openLibraryConnections() {
-        settingsCategory = if (accountEmail.isBlank()) "Conta" else "Conexões"
+        settingsCategory = "Conexões"
         showConnectionsDialog = true
     }
     var showConnectHandoff by remember { mutableStateOf(false) }
@@ -570,14 +577,10 @@ private fun CobreTvContent(
                 }
             }
             result.onSuccess { restored ->
-                backupNextSection = when {
-                    !idRepository.isConnected -> "Conta"
-                    idRepository.desktopGrantId == null -> "Conexões"
-                    else -> null
-                }
+                backupNextSection = "Conexões".takeIf { !idRepository.isConnected || idRepository.desktopGrantId == null }
                 val connectionNote = when (backupNextSection) {
-                    "Conta" -> " Entre no Cobre ID e vincule o computador para recuperar a biblioteca."
-                    "Conexões" -> " Autorize este aparelho no computador para recuperar a biblioteca."
+                    "Conexões" -> if (idRepository.isConnected) " Autorize este aparelho no computador para recuperar a biblioteca."
+                        else " Entre no Cobre ID e vincule o computador para recuperar a biblioteca."
                     else -> " O pareamento está salvo."
                 }
                 backupMessage = "Recuperado: ${restored.joinToString(", ")}.$connectionNote"
@@ -613,6 +616,7 @@ private fun CobreTvContent(
     }
     var nowPlaying by remember { mutableStateOf(player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()) }
     var playing by remember { mutableStateOf(player.isPlaying) }
+    var playbackState by remember(player) { mutableIntStateOf(player.playbackState) }
     var queueRevision by remember { mutableIntStateOf(0) }
 
     DisposableEffect(player) {
@@ -620,6 +624,7 @@ private fun CobreTvContent(
         player.repeatMode = repeatMode
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onPlaybackStateChanged(state: Int) { playbackState = state }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 nowPlaying = mediaItem?.mediaMetadata?.title?.toString().orEmpty()
                 val extras = mediaItem?.mediaMetadata?.extras
@@ -730,6 +735,7 @@ private fun CobreTvContent(
             val catalog = desktopRepository.loadWithPlaylists(key.first, token, key.second, key.third)
             check(key == playlistScope()) { "O computador conectado mudou. Atualize a biblioteca." }
             playlistLibrary = catalog.playlists?.let { key to it }
+            desktopLink = TvLibraryLink.Available
             return catalog.albums
         } catch (error: Exception) {
             if (error is TvCatalogHttpException && error.status == 403 && playlistLibrary?.first == key && key == playlistScope())
@@ -739,11 +745,20 @@ private fun CobreTvContent(
     }
 
     suspend fun renewComputerToken(): String {
-        idRepository.restoreSession()
         val grant = idRepository.refreshDesktopGrant()
         activeGrantToken = grant.token
         CobrePlaybackService.updateAuthorization(grant.token)
         return grant.token
+    }
+
+    suspend fun refreshDesktopCatalog(): List<DesktopAlbum> {
+        val token = activeGrantToken.ifBlank { renewComputerToken() }
+        return try {
+            loadDesktopCatalog(token)
+        } catch (error: TvCatalogHttpException) {
+            if (error.status != 401) throw error
+            loadDesktopCatalog(renewComputerToken())
+        }
     }
 
     fun updateDesktopAlbums(catalog: List<DesktopAlbum>) {
@@ -759,6 +774,7 @@ private fun CobreTvContent(
         phoneManuallySelected = true
         if (viewingAlbum?.tracks?.firstOrNull()?.id?.let { it < 0 } == true) viewingAlbum = null
         phoneCatalog = null
+        phoneLink = TvLibraryLink.Unchecked
         scope.launch { phoneLibrary.clear() }
         CobrePlaybackService.updatePlaybackCopies(null)
         if (player.currentMediaItem?.localConfiguration?.uri?.scheme == TV_PHONE_SCHEME) {
@@ -771,21 +787,24 @@ private fun CobreTvContent(
     }
 
     suspend fun findPhones() {
-        phoneSources = emptyList()
+        checkingPhoneSources = true
         try {
             phoneSources = phoneLibrary.sources()
-            connectionMessage = if (phoneSources.isEmpty())
-                "No Mobile, abra Conexões → Compartilhar biblioteca e escolha esta TV." else "Escolha um celular."
-            connectionError = false
+            phoneSourceMessage = if (phoneSources.isEmpty())
+                "No Mobile, abra Compartilhar biblioteca e escolha esta TV." else ""
+            if (phoneCatalog?.source?.let { selected -> phoneSources.none { it.id == selected.id } } == true)
+                phoneLink = TvLibraryLink.Offline
         } catch (error: CancellationException) { throw error }
-        catch (error: Exception) {
-            connectionMessage = error.message ?: "Não foi possível encontrar celulares."
-            connectionError = true
-        }
+        catch (_: Exception) { phoneSourceMessage = "Não foi possível consultar os celulares no Cobre Server." }
+        finally { checkingPhoneSources = false }
     }
 
-    LaunchedEffect(showConnectionsDialog, settingsCategory, accountEmail) {
-        if (showConnectionsDialog && settingsCategory == "Conexões" && accountEmail.isNotBlank()) findPhones()
+    LaunchedEffect(showConnectionsDialog, settingsCategory, serverAddress, accountEmail, connectionRefresh) {
+        if (!showConnectionsDialog || settingsCategory != "Conexões" || accountEmail.isBlank()) return@LaunchedEffect
+        while (isActive) {
+            findPhones()
+            delay(15_000)
+        }
     }
 
     LaunchedEffect(serverAddress, accountEmail) {
@@ -795,6 +814,7 @@ private fun CobreTvContent(
     suspend fun loadPhoneCatalog(source: TvPhoneSource) {
         val catalog = phoneLibrary.open(source)
         phoneCatalog = catalog
+        phoneLink = TvLibraryLink.Available
         viewingAlbum = viewingAlbum?.let { item ->
             if (item.coverTrackId < 0) catalog.albums.firstOrNull { it.id == item.id } else item
         }
@@ -806,6 +826,7 @@ private fun CobreTvContent(
         phoneCatalog = cached
         var retry = 10_000L
         while (isActive) {
+            phoneLink = TvLibraryLink.Checking
             try {
                 loadPhoneCatalog(cached.source)
                 return@LaunchedEffect
@@ -819,6 +840,7 @@ private fun CobreTvContent(
             } catch (_: Exception) {
                 // A cópia salva permanece disponível para navegar durante uma queda de rede.
             }
+            phoneLink = TvLibraryLink.Offline
             delay(retry)
             retry = (retry * 2).coerceAtMost(60_000L)
         }
@@ -835,6 +857,7 @@ private fun CobreTvContent(
                 showConnectionsDialog = false
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) {
+                if (phoneCatalog?.source?.id == source.id) phoneLink = TvLibraryLink.Offline
                 connectionMessage = error.message ?: "Não foi possível abrir a biblioteca do celular."
                 connectionError = true
             } finally { busy = false }
@@ -901,6 +924,7 @@ private fun CobreTvContent(
                         connectionMessage = "Cobre ID conectado · ${session.email}"
                         connectionError = false
                         if (idRepository.desktopGrantId != null && desktopAddress.isNotBlank()) {
+                            desktopLink = TvLibraryLink.Checking
                             runCatching {
                                 val grant = idRepository.refreshDesktopGrant()
                                 activeGrantToken = grant.token
@@ -909,6 +933,7 @@ private fun CobreTvContent(
                                 desktopAlbums = catalog
                                 connectionMessage = "Computador conectado · ${catalog.sumOf { it.tracks.size }} faixas em ${catalog.size} álbuns."
                             }.onFailure {
+                                desktopLink = TvLibraryLink.Offline
                                 connectionMessage = if (desktopAlbums.isNotEmpty()) "Biblioteca salva · computador indisponível no momento."
                                     else "Não foi possível abrir a biblioteca do computador."
                                 connectionError = true
@@ -916,8 +941,10 @@ private fun CobreTvContent(
                         }
                     }
                     .onFailure { error ->
-                        connectionMessage = if (error is TvIdException && error.status == 401) "Entre novamente na Conta Cobre."
-                            else "Cobre Server indisponível · tentando reconectar."
+                        val expiredSession = error is TvIdException && error.status == 401
+                        desktopLink = if (expiredSession) TvLibraryLink.Authorization else TvLibraryLink.Offline
+                        if (expiredSession) accountEmail = idRepository.savedEmail
+                        connectionMessage = if (expiredSession) "Vincule a TV novamente pelo QR." else "Cobre Server indisponível · tentando reconectar."
                         connectionError = true
                     }
             } finally {
@@ -936,12 +963,7 @@ private fun CobreTvContent(
             if (busy || !idRepository.isConnected) continue
             val key = playlistScope()
             try {
-                val token = activeGrantToken.ifBlank { renewComputerToken() }
-                val catalog = try { loadDesktopCatalog(token) }
-                catch (error: TvCatalogHttpException) {
-                    if (error.status != 401) throw error
-                    loadDesktopCatalog(renewComputerToken())
-                }
+                val catalog = refreshDesktopCatalog()
                 if (key != playlistScope() || busy) continue
                 if (viewingPlaylist != null && desktopPlaylists?.entries.orEmpty().none { it.id == viewingPlaylist }) {
                     viewingPlaylist = null
@@ -953,8 +975,9 @@ private fun CobreTvContent(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                // Keep the visible catalogue while the Desktop or the connection is unavailable.
+            } catch (error: Exception) {
+                if (key == playlistScope()) desktopLink = if (error is TvCatalogHttpException && error.status == 403)
+                    TvLibraryLink.Authorization else TvLibraryLink.Offline
             }
         }
     }
@@ -979,8 +1002,8 @@ private fun CobreTvContent(
         }
     }
 
-    LaunchedEffect(showConnectionsDialog, accountEmail) {
-        if (showConnectionsDialog && accountEmail.isNotBlank()) {
+    LaunchedEffect(showConnectionsDialog, settingsCategory, serverAddress, accountEmail, connectionRefresh) {
+        if (showConnectionsDialog && settingsCategory == "Conexões" && accountEmail.isNotBlank()) {
             runCatching { idRepository.desktops() }
                 .onSuccess { desktopHosts = it }
                 .onFailure { error -> connectionMessage = error.message ?: "Não foi possível localizar seus computadores."; connectionError = true }
@@ -1004,19 +1027,25 @@ private fun CobreTvContent(
         scope.launch {
             busy = true
             try {
-                idRepository.saveDesktopOrigin(origin)
-                desktopAddress = idRepository.desktopOrigin
+                val address = TvNetworkEndpoint.normalizeDesktop(origin)
+                val previous = idRepository.desktopOrigin to idRepository.desktopHostId
                 val (requestId, expiresIn) = idRepository.requestDesktopAccess(hostId)
-                showConnectionsDialog = false
                 connectionMessage = "Pedido enviado a $hostName. Aprove no Cobre Desktop."
                 connectionError = false
                 val deadline = System.currentTimeMillis() + expiresIn * 1000L
                 var grant: TvDesktopGrant? = null
                 while (System.currentTimeMillis() < deadline && grant == null) {
                     delay(2500L)
-                    grant = idRepository.pollDesktopAccess(hostId, requestId)
+                    grant = idRepository.pollDesktopAccess(hostId, requestId, address)
                 }
                 val approved = grant ?: throw IllegalStateException("O pedido expirou. Tente conectar novamente.")
+                if (previous != (address to hostId)) {
+                    desktopAlbums = emptyList()
+                    playlistLibrary = null
+                    CobrePlaybackService.updatePlaybackCopies(null)
+                }
+                desktopAddress = idRepository.desktopOrigin
+                desktopLink = TvLibraryLink.Checking
                 activeGrantToken = approved.token
                 CobrePlaybackService.updateAuthorization(approved.token)
                 connectionMessage = "Acesso aprovado. Carregando biblioteca do computador…"
@@ -1029,7 +1058,11 @@ private fun CobreTvContent(
                 connectionMessage = "Computador conectado · ${catalog.sumOf { it.tracks.size }} faixas em ${catalog.size} álbuns."
                 connectionError = false
             } catch (error: CancellationException) { throw error }
-            catch (error: Exception) { connectionMessage = error.message ?: "Não foi possível conectar ao computador."; connectionError = true }
+            catch (error: Exception) {
+                if (desktopLink == TvLibraryLink.Checking) desktopLink = TvLibraryLink.Offline
+                connectionMessage = error.message ?: "Não foi possível conectar ao computador."
+                connectionError = true
+            }
             finally { busy = false }
         }
     }
@@ -1217,7 +1250,7 @@ private fun CobreTvContent(
     }
     fun togglePlayPause() {
         if (player.isPlaying || (playbackNotice?.retrying == true && player.playWhenReady)) player.pause()
-        else {
+        else if (!CobrePlaybackService.retryPlayback()) {
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
             player.play()
         }
@@ -1244,14 +1277,16 @@ private fun CobreTvContent(
             try {
                 val failures = mutableListOf<String>()
                 if (desktopAddress.isNotBlank() && idRepository.desktopGrantId != null) {
-                    try { updateDesktopAlbums(loadDesktopCatalog(renewComputerToken())) }
+                    desktopLink = TvLibraryLink.Checking
+                    try { updateDesktopAlbums(refreshDesktopCatalog()) }
                     catch (error: CancellationException) { throw error }
-                    catch (_: Exception) { failures.add("computador") }
+                    catch (_: Exception) { desktopLink = TvLibraryLink.Offline; failures.add("computador") }
                 }
                 phoneCatalog?.source?.let { source ->
+                    phoneLink = TvLibraryLink.Checking
                     try { loadPhoneCatalog(source) }
                     catch (error: CancellationException) { throw error }
-                    catch (_: Exception) { failures.add("celular") }
+                    catch (_: Exception) { phoneLink = TvLibraryLink.Offline; failures.add("celular") }
                 }
                 connectionError = failures.isNotEmpty()
                 connectionMessage = if (connectionError) "Falha ao atualizar: ${failures.joinToString(" e ")}. Mostrando a biblioteca salva."
@@ -1329,6 +1364,7 @@ private fun CobreTvContent(
                     { playerMeter = TvMeter.entries[(playerMeter.ordinal + 1) % TvMeter.entries.size] }
                 } else null,
                 onAudioCheck = { showAudioChecker = true },
+                playbackNotice = playbackNotice,
                 sleepRemainingMs = { sleepRemainingMs },
                 onSleepTimer = { cycleSleepTimer() },
                 onBack = { if (cinema) cinema = false else showNowPlaying = false },
@@ -1545,8 +1581,8 @@ private fun CobreTvContent(
         if (showAmbient) {
             TvAmbientScreen(title = currentTitle, artist = currentArtist, cover = playerCover, accent = albumAccent)
         }
-        playbackNotice?.let { notice ->
-            TvPill(notice.message, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
+        playbackNotice?.takeIf { !showNowPlaying && !showAmbient && !showQueue }?.let { notice ->
+            TvPill(notice.message, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp))
         }
     }
 
@@ -1557,8 +1593,7 @@ private fun CobreTvContent(
         "Áudio" -> 500
         "Backup" -> 410
         "Sobre e atualizações" -> 500
-        "Computador" -> 390
-        "Acesso remoto" -> 430
+        "Conexões" -> 490
         else -> 380 // QR abre uma tela própria; a página de conta só precisa do endereço e do pareamento.
     }
 
@@ -1620,10 +1655,8 @@ private fun CobreTvContent(
                             TvSettingsNavItem(TvIcon.SignalPath, "Áudio", settingsCategory == "Áudio", categoryFocus) { settingsCategory = "Áudio" }
                             TvSettingsNavItem(TvIcon.Lyrics, "Letras", settingsCategory == "Letras", categoryFocus) { settingsCategory = "Letras" }
                             Text("CONEXÃO", color = Copper2, fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 1.dp))
-                            TvSettingsNavItem(TvIcon.Artists, "Conta", settingsCategory == "Conta", categoryFocus) { settingsCategory = "Conta" }
                             TvSettingsNavItem(TvIcon.Computer, "Conexões", settingsCategory == "Conexões", categoryFocus) { settingsCategory = "Conexões" }
                             TvSettingsNavItem(TvIcon.Replay, "Replay e Last.fm", settingsCategory == "Replay e Last.fm", categoryFocus) { settingsCategory = "Replay e Last.fm" }
-                            TvSettingsNavItem(TvIcon.SignalPath, "Acesso remoto", settingsCategory == "Acesso remoto", categoryFocus) { settingsCategory = "Acesso remoto" }
                             Text("APLICATIVO", color = Copper2, fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 1.dp))
                             TvSettingsNavItem(TvIcon.Backup, "Backup", settingsCategory == "Backup", categoryFocus) { settingsCategory = "Backup" }
                             TvSettingsNavItem(TvIcon.Info, "Sobre e atualizações", settingsCategory == "Sobre e atualizações", categoryFocus) { settingsCategory = "Sobre e atualizações" }
@@ -1720,7 +1753,11 @@ private fun CobreTvContent(
 
                         if (settingsCategory == "Áudio") {
                             ConnectionSection("1", "Caminho do sinal", icon = TvIcon.SignalPath) {
-                                Text("Desktop → decodificador da TV → processamento PCM opcional → saída detectada", color = TextPrimary, fontSize = 11.sp, lineHeight = 15.sp)
+                                TvButton("Diagnóstico de áudio", onClick = {
+                                    showConnectionsDialog = false
+                                    showAudioChecker = true
+                                }, icon = TvIcon.SignalPath, compact = true)
+                                Text("Fonte → decodificador da TV → processamento PCM opcional → saída detectada", color = TextPrimary, fontSize = 11.sp, lineHeight = 15.sp)
                                 Text("Gapless é automático quando o arquivo fornece metadados de atraso e preenchimento. A taxa de saída é negociada pelo Android e pelo receiver; o Cobre não força oversampling.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                             }
                             ConnectionSection("2", "Equalizador paramétrico", icon = TvIcon.NowPlaying) {
@@ -1837,7 +1874,7 @@ private fun CobreTvContent(
 
                         if (settingsCategory == "Replay e Last.fm") {
                             ConnectionSection("", "Histórico de reprodução", icon = TvIcon.Replay) {
-                                if (accountEmail.isBlank()) TvButton("Entrar na Conta Cobre", { settingsCategory = "Conta" }, icon = TvIcon.Artists, compact = true)
+                                if (accountEmail.isBlank()) TvButton("Entrar na Conta Cobre", { settingsCategory = "Conexões" }, icon = TvIcon.Artists, compact = true)
                                 else TvReplayPreferences(accountReplay, replayError, idRepository::exchangeReplay) { state ->
                                     accountReplay = state
                                     replayRefresh++
@@ -1845,32 +1882,25 @@ private fun CobreTvContent(
                             }
                         }
 
-                        if (settingsCategory == "Conta") {
-                        if (accountEmail.isNotBlank()) ConnectionSection("", "Cobre Connect", icon = TvIcon.Computer) {
-                            TvButton(if (showConnectHandoff) "Fechar transferência" else "Transferir reprodução",
-                                onClick = { showConnectHandoff = !showConnectHandoff }, compact = true, icon = TvIcon.NowPlaying)
-                            if (showConnectHandoff) ConnectHandoffPanel(idRepository::connectDevices, idRepository::sendHandoff) { label, enabled, action ->
-                                TvButton(label, enabled = enabled, onClick = action, compact = true)
+                        if (settingsCategory == "Conexões") {
+                        ConnectionSection("", "Conta Cobre", icon = TvIcon.Artists) {
+                            if (accountEmail.isNotBlank()) Text(accountEmail, color = TextPrimary, fontSize = 12.sp)
+                            if (serverAddress.isBlank() || showAdvancedConnection) {
+                            OutlinedTextField(value = serverDraft, onValueChange = { serverDraft = it }, label = { Text("Cobre Server · rede local ou Tailscale", color = Muted, fontSize = 10.sp) }, placeholder = { Text("http://100.82.9.13", color = Muted, fontSize = 10.sp) }, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, lineHeight = 14.sp), singleLine = true, modifier = Modifier.fillMaxWidth(), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary, focusedLabelColor = Copper2, unfocusedLabelColor = Muted, focusedBorderColor = Copper2, unfocusedBorderColor = Muted.copy(alpha = .55f), cursorColor = Copper2))
                             }
-                        }
-                        Text("O áudio vai direto do Desktop para a TV. O Server coordena conta e autorização.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
-
-                        ConnectionSection("1", "Cobre Server") {
-                            OutlinedTextField(value = serverAddress, onValueChange = { serverAddress = it }, label = { Text("Cobre Server · rede local ou Tailscale", color = Muted, fontSize = 10.sp) }, placeholder = { Text("http://100.82.9.13", color = Muted, fontSize = 10.sp) }, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, lineHeight = 14.sp), singleLine = true, modifier = Modifier.fillMaxWidth(), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary, focusedLabelColor = Copper2, unfocusedLabelColor = Muted, focusedBorderColor = Copper2, unfocusedBorderColor = Muted.copy(alpha = .55f), cursorColor = Copper2))
-                            Text("Informe só o IP ou nome do computador; a TV completa a porta do serviço.", color = Muted)
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                TvButton("Salvar e testar", onClick = {
+                                if (showAdvancedConnection) TvButton("Salvar e testar", onClick = {
                                     try {
-                                        idRepository.saveServerUrl(serverAddress); serverAddress = idRepository.serverUrl
+                                        idRepository.saveServerUrl(serverDraft); serverAddress = idRepository.serverUrl
                                         scope.launch { runCatching { idRepository.checkServer() }.onSuccess { ok -> connectionMessage = if (ok) "Cobre Server conectado." else "O endereço não respondeu como Cobre Server."; connectionError = !ok }.onFailure { e -> connectionMessage = e.message ?: "Não foi possível alcançar o Server."; connectionError = true } }
                                     } catch (error: Exception) { connectionMessage = error.message ?: "Endereço inválido."; connectionError = true }
                                 }, enabled = !busy, compact = true, icon = TvIcon.Refresh)
-                                TvButton(if (accountEmail.isBlank()) "Vincular por QR" else "Vincular outra conta", onClick = {
-                                    if (serverAddress.isBlank()) { connectionMessage = "Informe primeiro o endereço do Cobre Server."; connectionError = true }
+                                if (accountEmail.isBlank() || showAdvancedConnection) TvButton(if (accountEmail.isBlank()) "Vincular por QR" else "Vincular outra conta", onClick = {
+                                    if (serverDraft.isBlank()) { connectionMessage = "Informe primeiro o endereço do Cobre Server."; connectionError = true }
                                     else scope.launch {
                                         busy = true
                                         try {
-                                            idRepository.saveServerUrl(serverAddress); serverAddress = idRepository.serverUrl
+                                            idRepository.saveServerUrl(serverDraft); serverAddress = idRepository.serverUrl
                                             val challenge = idRepository.requestPairing()
                                             pairingChallenge = challenge
                                             showConnectionsDialog = false
@@ -1887,42 +1917,63 @@ private fun CobreTvContent(
                                             }
                                         } catch (error: Exception) { connectionMessage = error.message ?: "Não foi possível gerar o pareamento."; connectionError = true; busy = false }
                                     }
-                                }, enabled = !busy && serverAddress.isNotBlank(), compact = true, primary = true)
+                                }, enabled = !busy && serverDraft.isNotBlank(), compact = true, primary = true)
                             }
-                            if (accountEmail.isNotBlank()) Text("Conta conectada · $accountEmail", color = Color(0xFFD3C8BC), fontSize = 10.sp)
                         }
-                        }
-
-                        if (settingsCategory == "Conexões") {
-                        ConnectionSection("", "Bibliotecas conectadas") {
-                            Text(if (idRepository.desktopGrantId == null) "Computador · não configurado"
-                                else if (activeGrantToken.isBlank()) "Computador · aguardando conexão" else "Computador · autorizado", color = Muted)
-                            phoneCatalog?.let { Text("Celular · ${it.source.name}", color = TextPrimary) }
+                        if (busy || connectionError) Text(connectionMessage, color = Copper2, fontSize = 12.sp)
+                        if (accountEmail.isNotBlank()) {
+                        ConnectionSection("", "Bibliotecas", icon = TvIcon.Albums) {
+                            val computerName = desktopHosts.firstOrNull { it.id == idRepository.desktopHostId }?.name ?: "Computador"
+                            TvConnectionStatus(computerName, when {
+                                idRepository.desktopGrantId == null -> "Vincule um computador"
+                                playbackNotice?.let { !it.phone && it.retrying && it.failure != PlaybackFailure.Output } == true -> "Reconectando…"
+                                else -> desktopLink.label(desktopAlbums.isNotEmpty())
+                            })
+                            TvConnectionStatus(phoneCatalog?.source?.name ?: "Celular", when {
+                                phoneCatalog == null -> "Escolha um celular"
+                                playbackNotice?.let { it.phone && it.retrying && it.failure != PlaybackFailure.Output } == true -> "Reconectando…"
+                                else -> phoneLink.label(phoneAlbums.isNotEmpty())
+                            })
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                if (phoneCatalog != null) TvButton("Remover celular", onClick = { useComputer() },
-                                    enabled = !busy, compact = true, icon = TvIcon.Close)
-                                TvButton("Buscar celular", onClick = { scope.launch { findPhones() } },
-                                    enabled = accountEmail.isNotBlank() && !busy, compact = true, icon = TvIcon.Refresh)
+                                TvButton("Atualizar bibliotecas", onClick = {
+                                    connectionRefresh++
+                                    if (idRepository.desktopGrantId != null || phoneCatalog != null) refreshLibrary()
+                                }, enabled = !busy && !checkingPhoneSources, compact = true, icon = TvIcon.Refresh)
+                                if (phoneCatalog != null) TvButton("Remover celular", { useComputer() }, enabled = !busy, compact = true, icon = TvIcon.Close)
                             }
-                            if (accountEmail.isBlank()) Text("Vincule esta TV à sua conta Cobre ID.", color = Muted)
-                            else if (phoneSources.isEmpty()) Text("No Mobile, abra Compartilhar biblioteca e escolha esta TV.", color = Muted)
-                            phoneSources.forEach { source ->
-                                TvButton("Celular · ${source.name}", onClick = { usePhone(source) },
-                                    enabled = !busy, modifier = Modifier.fillMaxWidth(), compact = true)
-                            }
-                        }
-                        ConnectionSection("2", "Computador nesta rede") {
-                            Text("A TV encontra o Desktop automaticamente. Escolha um e aprove o pedido no próprio Desktop.", color = Muted)
-                            if (nearbyDesktops.isEmpty()) Text("Procurando computadores locais…", color = Muted)
-                            nearbyDesktops.forEach { nearby -> TvButton("Conectar · ${nearby.name}", onClick = { connectDesktop(nearby.hostId, nearby.name, nearby.origin) }, enabled = !busy && accountEmail.isNotBlank(), modifier = Modifier.fillMaxWidth(), compact = true, icon = TvIcon.Computer) }
-                            desktopHosts.filter { host -> nearbyDesktops.none { it.hostId == host.id } }.forEach { host ->
-                                TvButton("${host.name}${if (host.online) " · Online" else " · Offline"}", onClick = { connectDesktop(host.id, host.name, desktopAddress) }, enabled = host.online && !busy && accountEmail.isNotBlank() && desktopAddress.isNotBlank(), modifier = Modifier.fillMaxWidth(), compact = true, icon = TvIcon.Computer)
+                            if (phoneSources.isEmpty() && phoneSourceMessage.isNotBlank()) Text(phoneSourceMessage, color = Muted, fontSize = 12.sp)
+                            phoneSources.filter { it.id != phoneCatalog?.source?.id || phoneLink == TvLibraryLink.Offline }.forEach { source ->
+                                TvButton(if (source.id == phoneCatalog?.source?.id) "Reconectar · ${source.name}" else "Conectar · ${source.name}",
+                                    onClick = { usePhone(source) }, enabled = !busy, modifier = Modifier.fillMaxWidth(), compact = true, icon = TvIcon.Computer)
                             }
                         }
+                        ConnectionSection("", "Computadores", icon = TvIcon.Computer) {
+                            if (nearbyDesktops.isEmpty() && desktopHosts.isEmpty())
+                                Text("Nenhum computador encontrado. Abra o Cobre Desktop na mesma rede.", color = Muted, fontSize = 12.sp)
+                            nearbyDesktops.filter { it.hostId != idRepository.desktopHostId || desktopLink != TvLibraryLink.Available }.forEach { nearby ->
+                                TvButton("Conectar · ${nearby.name}", onClick = { connectDesktop(nearby.hostId, nearby.name, nearby.origin) },
+                                    enabled = !busy, modifier = Modifier.fillMaxWidth(), compact = true, icon = TvIcon.Computer)
+                            }
+                            desktopHosts.filter { host -> nearbyDesktops.none { it.hostId == host.id } &&
+                                (host.id != idRepository.desktopHostId || desktopLink != TvLibraryLink.Available) }.forEach { host ->
+                                if (host.online && host.id == idRepository.desktopHostId && desktopAddress.isNotBlank()) {
+                                    TvButton("Reconectar · ${host.name}", onClick = { connectDesktop(host.id, host.name, desktopAddress) },
+                                        enabled = !busy, compact = true, icon = TvIcon.Computer)
+                                } else TvConnectionStatus(host.name, if (host.online) "Disponível na conta" else "Offline")
+                            }
                         }
-
-                        if (settingsCategory == "Acesso remoto") {
-                        ConnectionSection("3", "Fora de casa · Tailscale") {
+                        ConnectionSection("", "Cobre Connect", icon = TvIcon.Computer) {
+                            TvButton(if (showConnectHandoff) "Fechar transferência" else "Transferir reprodução",
+                                onClick = { showConnectHandoff = !showConnectHandoff }, compact = true, icon = TvIcon.NowPlaying)
+                            if (showConnectHandoff) ConnectHandoffPanel(idRepository::connectDevices, idRepository::sendHandoff) { label, enabled, action ->
+                                TvButton(label, enabled = enabled, onClick = action, compact = true)
+                            }
+                        }
+                        }
+                        TvButton(if (showAdvancedConnection) "Ocultar opções avançadas" else "Opções avançadas",
+                            onClick = { showAdvancedConnection = !showAdvancedConnection }, compact = true, active = showAdvancedConnection, icon = TvIcon.Info)
+                        if (showAdvancedConnection) {
+                        ConnectionSection("", "Fora de casa · Tailscale", icon = TvIcon.SignalPath) {
                                 Text("Instale o Tailscale na TV e no computador e entre na mesma rede privada. Digite o IP 100.x ou nome MagicDNS do computador; não abra portas no roteador.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 OutlinedTextField(value = tailscaleHost, onValueChange = { tailscaleHost = it }, label = { Text("IP 100.x ou nome .ts.net", color = Muted, fontSize = 10.sp) }, placeholder = { Text("meu-pc.tailnet.ts.net", color = Muted, fontSize = 10.sp) }, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, lineHeight = 14.sp), singleLine = true, modifier = Modifier.weight(1f), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary, focusedLabelColor = Copper2, unfocusedLabelColor = Muted, focusedBorderColor = Copper2, unfocusedBorderColor = Muted.copy(alpha = .55f), cursorColor = Copper2))
@@ -1959,14 +2010,15 @@ private fun CobreTvContent(
                             }
                         }
 
-                        TvButton(if (showAdvancedConnection) "Ocultar opções avançadas" else "Endereços separados", onClick = { showAdvancedConnection = !showAdvancedConnection }, compact = true, active = showAdvancedConnection, icon = TvIcon.Computer)
-                        if (showAdvancedConnection) ConnectionSection("A", "Endereços separados") {
-                            OutlinedTextField(value = desktopAddress, onValueChange = { desktopAddress = it }, label = { Text("Endereço do Desktop") }, placeholder = { Text("http://100.82.9.13") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        ConnectionSection("", "Endereço manual do Desktop", icon = TvIcon.Computer) {
+                            OutlinedTextField(value = desktopDraft, onValueChange = { desktopDraft = it }, label = { Text("Endereço do Desktop") }, placeholder = { Text("http://100.82.9.13") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Text("A porta 8787 é adicionada automaticamente quando você informar só o IP.", color = Muted)
-                            TvButton("Salvar Desktop", onClick = {
-                                try { idRepository.saveDesktopOrigin(desktopAddress); desktopAddress = idRepository.desktopOrigin; connectionMessage = "Endereço do Desktop salvo."; connectionError = false }
-                                catch (error: Exception) { connectionMessage = error.message ?: "Endereço inválido."; connectionError = true }
-                            }, enabled = !busy, compact = true)
+                            desktopHosts.filter { it.online }.forEach { host ->
+                                TvButton("Conectar · ${host.name}", { connectDesktop(host.id, host.name, desktopDraft) },
+                                    enabled = !busy && desktopDraft.isNotBlank(), compact = true)
+                            }
+                            if (desktopHosts.none { it.online }) Text("Abra o Cobre Desktop com a Conta Cobre conectada.", color = Muted, fontSize = 12.sp)
+                        }
                         }
                         }
 
@@ -2019,9 +2071,9 @@ private fun CobreTvContent(
                                 }
                                 if (backupMessage.isNotBlank()) Text(backupMessage, color = TextPrimary, fontSize = 13.sp)
                                 backupNextSection?.let { section ->
-                                    TvButton(if (section == "Conta") "Entrar no Cobre ID" else "Vincular computador",
+                                    TvButton("Abrir Conexões",
                                         onClick = { settingsCategory = section }, compact = true,
-                                        icon = if (section == "Conta") TvIcon.Artists else TvIcon.Computer)
+                                        icon = TvIcon.Computer)
                                 }
                             }
                         }
@@ -2044,8 +2096,8 @@ private fun CobreTvContent(
         }
     }
 
-    if (showAudioChecker && showNowPlaying) {
-        val route by produceState(Triple("Aguardando Android", "ROTA", false), context) {
+    if (showAudioChecker) {
+        val route by produceState<Triple<String, String, Boolean?>>(Triple("Aguardando Android", "ROTA", null), context) {
             while (isActive) {
                 value = withContext(kotlinx.coroutines.Dispatchers.IO) { readTvAudioOutput(context) }
                 delay(1_500L)
@@ -2053,21 +2105,30 @@ private fun CobreTvContent(
         }
         val (outputName, outputLabel, outputAvailable) = route
         val sound = player.currentMediaItem
+        val scheme = sound?.localConfiguration?.uri?.scheme
         TvAudioChecker(
             report = TvAudioReport(
                 outputName = outputName,
                 outputLabel = outputLabel,
                 outputAvailable = outputAvailable,
-                stream = streamMeasurement,
+                stream = streamMeasurement.takeIf { scheme == "http" || scheme == "https" },
                 playing = playing,
-                playbackState = player.playbackState,
+                playbackState = playbackState,
                 track = currentTrack,
                 processingDescription = audioDspConfig.signalSummary(),
                 sourceStream = CobrePlaybackService.streamAudio(sound),
                 playerInput = CobrePlaybackService.audioInput(sound),
                 openedAudio = CobrePlaybackService.openedAudio(),
+                hasTrack = sound != null,
+                sourceName = when (scheme) {
+                    TV_PHONE_SCHEME -> "Celular"
+                    "http", "https" -> "Computador"
+                    else -> null
+                },
+                notice = playbackNotice,
             ),
             onDismiss = { showAudioChecker = false },
+            onRetry = if (playbackNotice?.retrying == false) ({ togglePlayPause() }) else null,
             onTestTone = {
                 scope.launch {
                     val resumePlayback = player.isPlaying
@@ -2158,6 +2219,26 @@ private fun ConnectionSection(number: String, title: String, icon: TvIcon? = nul
                 content()
             }
         }
+    }
+}
+
+private enum class TvLibraryLink {
+    Unchecked, Checking, Available, Offline, Authorization;
+
+    fun label(hasCache: Boolean): String = when (this) {
+        Unchecked -> if (hasCache) "Biblioteca salva" else "Aguardando verificação"
+        Checking -> "Verificando conexão…"
+        Available -> "Disponível"
+        Offline -> if (hasCache) "Offline · biblioteca salva" else "Offline"
+        Authorization -> "Precisa de autorização"
+    }
+}
+
+@Composable
+private fun TvConnectionStatus(name: String, status: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(status, color = if (status == "Disponível") Copper2 else Muted, fontSize = 12.sp)
     }
 }
 

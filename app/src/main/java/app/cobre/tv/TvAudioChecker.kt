@@ -15,13 +15,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Button
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,7 +35,7 @@ import androidx.compose.ui.window.DialogProperties
 internal data class TvAudioReport(
     val outputName: String,
     val outputLabel: String,
-    val outputAvailable: Boolean,
+    val outputAvailable: Boolean?,
     val stream: TvStreamMeasurement?,
     val playing: Boolean,
     val playbackState: Int,
@@ -43,9 +44,12 @@ internal data class TvAudioReport(
     val sourceStream: StreamAudioSignal?,
     val playerInput: SignalFormat?,
     val openedAudio: SinkSignal?,
+    val hasTrack: Boolean,
+    val sourceName: String?,
+    val notice: TvPlaybackNotice?,
 )
 
-internal fun readTvAudioOutput(context: Context): Triple<String, String, Boolean> {
+internal fun readTvAudioOutput(context: Context): Triple<String, String, Boolean?> {
     val predicted = predictedAudioRoutes(context)
     if (predicted.isNotEmpty()) return Triple(predicted.joinToString(" / "), "ROTA PREVISTA", true)
     val manager = context.getSystemService(AudioManager::class.java)
@@ -58,8 +62,36 @@ internal fun readTvAudioOutput(context: Context): Triple<String, String, Boolean
         if (detected.isEmpty()) "ROTA INDISPONÍVEL" else "SAÍDAS DISPONÍVEIS", detected.isNotEmpty())
 }
 
+internal fun diagnoseTvAudio(report: TvAudioReport, volume: Int?): Pair<String, String> {
+    val notice = report.notice
+    return when {
+        notice?.waitingForNetwork == true -> "Rede indisponível" to "A fila está guardada. O player aguarda a rede para retomar a faixa."
+        notice?.failure == PlaybackFailure.Output -> "Falha na saída de áudio" to
+            "O Android reportou uma falha ao enviar o áudio. Confira a saída selecionada e use o bip para testar."
+        notice?.failure == PlaybackFailure.Format -> "Falha ao decodificar" to
+            "Confira o formato da faixa e tente outra do mesmo álbum."
+        notice?.failure == PlaybackFailure.Track -> "Faixa indisponível" to
+            "Confira se o arquivo ainda pode ser lido no aparelho de origem."
+        notice?.failure in setOf(PlaybackFailure.Expired, PlaybackFailure.Denied, PlaybackFailure.Sharing) ->
+            "Acesso à fonte" to checkNotNull(notice).message
+        notice != null -> "Falha na transmissão" to notice.message
+        !report.hasTrack -> "Nenhuma faixa na fila" to "Escolha uma faixa ou use o bip para testar a saída."
+        report.playing && volume == 0 -> "Volume da TV zerado" to "Aumente o volume de mídia e confira o volume do receiver."
+        report.playbackState == androidx.media3.common.Player.STATE_BUFFERING ->
+            "Aguardando áudio" to "O player está carregando dados. Se continuar, confira a conexão e a fonte."
+        report.playing -> "Player em reprodução" to
+            "Se estiver sem som, teste o bip e confira volume, mudo e a entrada do receiver."
+        report.outputAvailable == false -> "Saída não identificada" to "Confira a saída selecionada nas configurações da TV."
+        report.playbackState == androidx.media3.common.Player.STATE_READY -> "Reprodução pausada" to
+            "Retome a faixa para verificar a transmissão."
+        report.playbackState == androidx.media3.common.Player.STATE_ENDED -> "Fila concluída" to "Escolha outra faixa para verificar o áudio."
+        else -> "Aguardando reprodução" to "Aperte Tocar para verificar o fluxo de áudio."
+    }
+}
+
 @androidx.compose.runtime.Composable
-internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTestTone: () -> Unit) {
+internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTestTone: () -> Unit, onRetry: (() -> Unit)?) {
+    var showDetails by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     val currentVolume = manager?.let { runCatching { it.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / it.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }.getOrNull() }
@@ -75,15 +107,7 @@ internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTest
     val outRate = output?.format?.rate ?: 0
     val conversion = if (inRate > 0 && outRate > 0 && inRate != outRate) signalRateLabel(inRate) + " → " + signalRateLabel(outRate) else null
 
-    val (headline, explanation) = when {
-        report.track == null -> "Nenhuma faixa na fila" to "Abra um álbum e inicie a reprodução para o Cobre analisar o caminho do áudio."
-        !report.outputAvailable && !report.playing -> "Rota não informada" to "Confira a saída selecionada nas configurações da TV."
-        !report.playing && report.playbackState == androidx.media3.common.Player.STATE_READY -> "Reprodução pausada" to "A faixa está pronta, mas pausada. Retome a reprodução para verificar a transmissão."
-        report.playbackState == androidx.media3.common.Player.STATE_BUFFERING -> "Áudio aguardando dados" to "O player está em buffer. Se continuar, verifique Wi‑Fi/VPN ou a disponibilidade do Desktop."
-        measurement != null && report.playing -> "Caminho ativo" to "A TV está reproduzindo e recebeu dados recentes do Desktop. Se não houver som, verifique volume/mudo da TV e do receiver."
-        report.playing -> "Reprodução ativa · rede sem medição recente" to "A faixa está tocando, mas não há leitura recente de bytes do Desktop. Isso pode ocorrer por buffer; se o áudio parar, confira a conexão."
-        else -> "Player pronto" to "A faixa está carregada. Inicie a reprodução para verificar o fluxo de áudio."
-    }
+    val (headline, explanation) = diagnoseTvAudio(report, currentVolume)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
@@ -96,8 +120,16 @@ internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTest
                     Column(Modifier.weight(1f)) {
                         Text("Caminho do áudio", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     }
-                    Button(onClick = onDismiss) { Text("Fechar") }
+                    TvButton("Fechar", onDismiss, compact = true, icon = TvIcon.Close)
                 }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    TvButton("Testar bip", onTestTone, compact = true, icon = TvIcon.SignalPath)
+                    if (onRetry != null) TvButton("Tentar novamente", onRetry, compact = true, icon = TvIcon.Refresh)
+                    TvButton(if (showDetails) "Ocultar detalhes" else "Ver detalhes",
+                        { showDetails = !showDetails }, compact = true, icon = TvIcon.Info)
+                }
+                if (showDetails) {
+                report.sourceName?.let { Text("Fonte · $it", color = Muted, fontSize = 12.sp) }
                 Column(Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(14.dp)).padding(13.dp)) {
                     Text(headline, color = Copper2, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(3.dp))
@@ -129,10 +161,7 @@ internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTest
                 }
                 conversion?.let { Text("Conversão de taxa no player · $it", color = Copper2, fontSize = 11.sp, lineHeight = 15.sp) }
                 Text("Processamento configurado · ${report.processingDescription}", color = Copper2, fontSize = 11.sp, lineHeight = 15.sp)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("A rota prevista pode mudar. O formato do receiver é gerenciado pela TV.", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = onTestTone) { Text("Testar bip") }
+                Text("O formato do receiver é gerenciado pela TV. A rota prevista pode mudar.", color = Muted, fontSize = 11.sp)
                 }
             }
         }

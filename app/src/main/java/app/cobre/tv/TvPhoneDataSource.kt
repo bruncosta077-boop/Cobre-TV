@@ -26,6 +26,7 @@ internal fun validPhoneContentRange(header: String, position: Long, length: Long
 internal class TvLibraryDataSource(
     private val desktop: DataSource.Factory,
     private val phone: TvPhoneLibrary,
+    private val desktopHeaders: (Uri) -> Map<String, String>,
 ) : DataSource {
     private val listeners = mutableListOf<TransferListener>()
     private var opened: DataSource? = null
@@ -34,10 +35,11 @@ internal class TvLibraryDataSource(
         opened?.addTransferListener(listener)
     }
     override fun open(dataSpec: DataSpec): Long {
-        val source = if (dataSpec.uri.scheme == TV_PHONE_SCHEME) TvPhoneDataSource(phone) else desktop.createDataSource()
+        val fromPhone = dataSpec.uri.scheme == TV_PHONE_SCHEME
+        val source = if (fromPhone) TvPhoneDataSource(phone) else desktop.createDataSource()
         opened = source
         listeners.forEach(source::addTransferListener)
-        return source.open(dataSpec)
+        return source.open(if (fromPhone) dataSpec else dataSpec.withAdditionalHeaders(desktopHeaders(dataSpec.uri)))
     }
     override fun read(buffer: ByteArray, offset: Int, length: Int) = checkNotNull(opened).read(buffer, offset, length)
     override fun getUri(): Uri? = opened?.uri

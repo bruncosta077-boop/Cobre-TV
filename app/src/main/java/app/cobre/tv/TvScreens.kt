@@ -1152,6 +1152,7 @@ internal fun TvNowPlayingScreen(
     onNext: () -> Unit,
     onCycleRepeat: () -> Unit,
     onAudioCheck: () -> Unit,
+    playbackNotice: TvPlaybackNotice? = null,
     sleepRemainingMs: () -> Long = { 0L },
     onSleepTimer: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -1249,6 +1250,13 @@ internal fun TvNowPlayingScreen(
                     }
                     if (quality.isNotBlank()) TvPill(quality, Modifier.padding(top = 10.dp))
                     if (showLyrics) TvLyricsPanel(lyrics, false, positionMs, Modifier.padding(top = 14.dp).weight(1f).fillMaxWidth())
+                }
+            }
+            playbackNotice?.let { notice ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(notice.message, fontSize = 12.sp, color = Copper2, modifier = Modifier.weight(1f, fill = false))
+                    if (!notice.retrying) TvButton("Tentar novamente", onPlayPause, compact = true, icon = TvIcon.Refresh)
                 }
             }
             TvPlayerTimeline(positionMs, durationMs, onSeekBy, onSeekTo)

@@ -1,3 +1,10 @@
+## 0.44.0-rc.1 — Conexões e diagnóstico de áudio
+
+- **Configurações → Conexões** reúne o QR da Conta Cobre, o estado das bibliotecas, a descoberta de computadores e o Cobre Connect. Endereços manuais e Tailscale ficam em **Opções avançadas**.
+- O player guarda a posição e mantém a fila durante interrupções. Quando a TV perde a rede, aguarda a volta da conexão. Se houver uma cópia equivalente autorizada, a troca de fonte preserva a posição e as demais faixas da fila.
+- Quando a recuperação automática acaba, use **Tentar novamente** no player. Se o Desktop ainda estiver aguardando aprovação, a conexão anterior permanece ativa.
+- O checador indica problemas de transmissão, autorização, decodificação ou saída quando detectados. Abra **Ver detalhes** para consultar o caminho do sinal ou use **Testar bip** para verificar a saída.
+
 ## 0.43.0-rc.1 — Discos, encarte e Last.fm
 
 - Abra **Lados A/B** no álbum e escolha onde começa o lado B. O player usa o visual de vinil, pausa na virada e mantém a divisão ao retomar a fila.

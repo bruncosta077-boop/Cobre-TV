@@ -9,8 +9,8 @@ android {
         applicationId = "app.cobre.tv"   // provisório: troque pelo ID definitivo
         minSdk = 23
         targetSdk = 34
-        versionCode = 51
-        versionName = "0.43.0-rc.1"
+        versionCode = 52
+        versionName = "0.44.0-rc.1"
         val changelog = rootProject.file("CHANGELOG.md").readLines()
         require(changelog.first().startsWith("## $versionName ")) { "Notas da versão da TV ausentes." }
         val notes = changelog.drop(1).takeWhile { !it.startsWith("## ") }.joinToString("\n").trim()

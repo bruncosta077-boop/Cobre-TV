@@ -85,6 +85,7 @@ class TvIdRepository(context: Context) {
     }
 
     suspend fun desktops(): List<TvDesktopHost> = withContext(Dispatchers.IO) {
+        ensureConnectSession()
         val list = request("/v1/hosts", "GET", null, authorize = true).optJSONArray("hosts")
             ?: throw TvIdException("O Cobre Server retornou uma lista de computadores inválida.")
         (0 until list.length()).mapNotNull { index ->
@@ -95,12 +96,15 @@ class TvIdRepository(context: Context) {
     }
 
     suspend fun requestDesktopAccess(hostId: String): Pair<String, Long> = withContext(Dispatchers.IO) {
+        ensureConnectSession()
         val body = JSONObject().put("scopes", org.json.JSONArray(listOf("library.read", "playback.read", "playback.control", "stream")))
         val result = request("/v1/hosts/$hostId/access-requests", "POST", body, authorize = true)
         result.getString("requestId") to result.optLong("expiresIn", 300L).coerceIn(15L, 600L)
     }
 
-    suspend fun pollDesktopAccess(hostId: String, requestId: String): TvDesktopGrant? = withContext(Dispatchers.IO) {
+    suspend fun pollDesktopAccess(hostId: String, requestId: String, origin: String): TvDesktopGrant? = withContext(Dispatchers.IO) {
+        ensureConnectSession()
+        val normalized = normalizeDesktopOrigin(origin)
         val result = request("/v1/hosts/$hostId/access-requests/$requestId", "GET", null, authorize = true)
         if (result.optString("status") == "pending") return@withContext null
         if (result.optString("status") != "redeemed") throw TvIdException("O servidor retornou um estado de autorização desconhecido.")
@@ -110,21 +114,23 @@ class TvIdRepository(context: Context) {
         val consentExpiresAt = result.optLong("consentExpiresAt")
         if (token.isBlank() || expiresAt <= System.currentTimeMillis()) throw TvIdException("A autorização recebida expirou. Tente novamente.")
         prefs.edit().putString("desktop_host_id", hostId).putString("desktop_grant_id", grantId)
+            .putString("desktop_origin", normalized).putString("desktop_grant_token", encryptedSecret(token))
             .putLong("desktop_token_expires_at", expiresAt).putLong("desktop_consent_expires_at", consentExpiresAt).apply()
-        saveSecret("desktop_grant_token", token)
         TvDesktopGrant(grantId, token, expiresAt, consentExpiresAt)
     }
 
     suspend fun refreshDesktopGrant(): TvDesktopGrant = withContext(Dispatchers.IO) {
         val hostId = desktopHostId ?: throw TvIdException("Conecte novamente o computador.")
         val grantId = desktopGrantId ?: throw TvIdException("Conecte novamente o computador.")
+        ensureConnectSession()
         val result = request("/v1/hosts/$hostId/access-grants/$grantId/refresh", "POST", JSONObject(), authorize = true)
         val token = result.getString("grantToken")
         val expiresAt = result.optLong("expiresAt")
         val consentExpiresAt = result.optLong("consentExpiresAt")
         if (token.isBlank() || expiresAt <= System.currentTimeMillis()) throw TvIdException("O servidor não renovou a autorização do Desktop.")
-        prefs.edit().putLong("desktop_token_expires_at", expiresAt).putLong("desktop_consent_expires_at", consentExpiresAt).apply()
-        saveSecret("desktop_grant_token", token)
+        check(desktopHostId == hostId && desktopGrantId == grantId) { "A autorização do computador mudou." }
+        prefs.edit().putLong("desktop_token_expires_at", expiresAt).putLong("desktop_consent_expires_at", consentExpiresAt)
+            .putString("desktop_grant_token", encryptedSecret(token)).apply()
         TvDesktopGrant(grantId, token, expiresAt, consentExpiresAt)
     }
 
@@ -308,10 +314,10 @@ class TvIdRepository(context: Context) {
         prefs.edit().putString("refresh_token", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
     }
 
-    private fun saveSecret(key: String, value: String) {
+    private fun encryptedSecret(value: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, keystoreKey()) }
         val encrypted = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(key, Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
+        return Base64.encodeToString(encrypted, Base64.NO_WRAP)
     }
 
     private fun readSecret(key: String): String? = runCatching {
