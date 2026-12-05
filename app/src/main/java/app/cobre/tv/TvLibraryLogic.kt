@@ -42,6 +42,20 @@ internal fun formatTrackDuration(seconds: Long): String {
 
 internal fun formatClock(milliseconds: Long): String = formatTrackDuration(milliseconds / 1000)
 
+/** Builds the visible queue in playback order, stopping at the end even when repeat is on. */
+internal fun upcomingQueueIndexes(count: Int, current: Int, next: (Int) -> Int): List<Int> {
+    if (current !in 0 until count) return emptyList()
+    return buildList {
+        val visited = BooleanArray(count)
+        var index = current
+        while (index in 0 until count && !visited[index]) {
+            visited[index] = true
+            add(index)
+            index = next(index)
+        }
+    }
+}
+
 /** "47 min" ou "1 h 12 min". */
 internal fun formatAlbumLength(totalSeconds: Long): String {
     val minutes = (totalSeconds.coerceAtLeast(0L) + 30L) / 60L

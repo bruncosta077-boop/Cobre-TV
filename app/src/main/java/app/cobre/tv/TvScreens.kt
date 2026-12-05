@@ -109,7 +109,9 @@ import kotlinx.coroutines.withContext
 internal enum class TvSection { Albums, Artists, Favorites, Playlists, Collection, Discover, Replay }
 internal enum class AlbumSort(val label: String) { Artist("Artista"), Year("Ano"), Title("A–Z"), Decade("Décadas") }
 
-internal data class TvQueueEntry(val title: String, val artist: String, val album: String, val isCurrent: Boolean)
+internal data class TvQueueEntry(
+    val key: String, val index: Int, val title: String, val artist: String, val album: String, val isCurrent: Boolean,
+)
 
 internal val ErrorColor = Color(0xFFE58B78)
 
@@ -308,12 +310,14 @@ internal fun TvAlbumsScreen(
             runCatching { searchFocus.requestFocus() }
         }
     }
-    val matches by produceState<TvBrowseResult?>(null, albums, catalog, query, sort, genreFilter) {
+    val result by produceState<Pair<TvBrowseIndex, TvBrowseResult>?>(null, albums, catalog, query, sort, genreFilter) {
         val index = catalog?.takeIf { it.source === albums } ?: return@produceState
         if (query.isNotBlank()) delay(100)
-        value = withContext(Dispatchers.Default) { index.find(query, sort, genreFilter) }
+        value = index to withContext(Dispatchers.Default) { index.find(query, sort, genreFilter) }
     }
+    val matches = result?.takeIf { it.first.source === albums }?.second
     val visibleAlbums = matches?.albums ?: albums
+    val visibleTracks = remember(visibleAlbums) { visibleAlbums.sumOf { it.tracks.size } }
     val decadeGroups = matches?.decades.orEmpty()
     val decadeListState = rememberLazyListState()
     val coverShape = if (albumLayout == TvAlbumLayout.Square) RoundedCornerShape(10.dp) else CircleShape
@@ -335,7 +339,7 @@ internal fun TvAlbumsScreen(
             Column(Modifier.weight(1f)) {
                 Text(headerTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "${plural(visibleAlbums.size, "álbum", "álbuns")} · ${plural(visibleAlbums.sumOf { it.tracks.size }, "faixa", "faixas")}",
+                    "${plural(visibleAlbums.size, "álbum", "álbuns")} · ${plural(visibleTracks, "faixa", "faixas")}",
                     color = Muted, fontSize = 13.sp,
                 )
             }
@@ -983,9 +987,6 @@ internal fun TvPlayerBar(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(14.dp)
-    val position = positionMs()
-    val duration = durationMs()
-    val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val image = remember(cover) { cover?.asImageBitmap() }
     Box(modifier.fillMaxWidth().height(62.dp).clip(shape).background(Panel).border(1.dp, Hairline, shape)) {
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1008,14 +1009,26 @@ internal fun TvPlayerBar(
                 TvIconButton(TvIcon.Next, "Próxima faixa", onNext, size = 40.dp, iconSize = 20.dp)
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                Text("${formatClock(position)} / ${formatClock(duration)}", color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                TvBarTime(positionMs, durationMs)
             }
         }
         Box(
             Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp).fillMaxWidth().height(3.dp)
                 .clip(RoundedCornerShape(50)).background(Hairline),
-        ) { Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Copper)) }
+        ) { TvBarProgress(positionMs, durationMs) }
     }
+}
+
+@Composable
+private fun TvBarTime(positionMs: () -> Long, durationMs: () -> Long) {
+    Text("${formatClock(positionMs())} / ${formatClock(durationMs())}", color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+}
+
+@Composable
+private fun TvBarProgress(positionMs: () -> Long, durationMs: () -> Long) {
+    val duration = durationMs()
+    val fraction = if (duration > 0) (positionMs().toFloat() / duration).coerceIn(0f, 1f) else 0f
+    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Copper))
 }
 
 /** Barra de progresso para controle remoto: com foco, ◀ ▶ voltam/avançam 10 s (segurar acelera). */
@@ -1075,8 +1088,11 @@ internal fun TvNowPlayingScreen(
     positionMs: () -> Long,
     durationMs: () -> Long,
     lyrics: TvLyrics?,
-    lyricsLoading: Boolean,
     lyricsEnabled: Boolean,
+    lyricsShown: Boolean,
+    onToggleLyrics: () -> Unit,
+    vinyl: Boolean,
+    onToggleVinyl: () -> Unit,
     onBack: () -> Unit,
     onQueue: () -> Unit,
     jamOrder: Boolean,
@@ -1093,13 +1109,9 @@ internal fun TvNowPlayingScreen(
     onSleepTimer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var visual by remember { mutableStateOf(TvPlayerVisual.Cover) }
-    var lyricsShown by remember(lyrics) { mutableStateOf(lyrics != null) }
     val showLyrics = lyricsEnabled && lyrics != null && lyricsShown
     val playFocus = remember { FocusRequester() }
     RequestFocusOnShow(playFocus)
-    val position = positionMs()
-    val duration = durationMs()
     val image = remember(cover) { cover?.asImageBitmap() }
     val coverShape = RoundedCornerShape(22.dp)
 
@@ -1122,35 +1134,29 @@ internal fun TvNowPlayingScreen(
                     onSleepTimer, size = 40.dp, iconSize = 20.dp, active = sleepLeft > 0L,
                 )
                 Spacer(Modifier.width(8.dp))
-                TvIconButton(TvIcon.NowPlaying, "Abrir fila de reprodução", onQueue, size = 40.dp, iconSize = 20.dp)
+                TvIconButton(TvIcon.Playlist, if (jamOrder) "Abrir Cobre Jam" else "Abrir fila de reprodução", onQueue, size = 40.dp, iconSize = 20.dp)
+                if (lyricsEnabled && lyrics != null) {
+                    Spacer(Modifier.width(8.dp))
+                    TvIconButton(TvIcon.Lyrics, if (showLyrics) "Ocultar letra" else "Mostrar letra",
+                        onToggleLyrics, size = 40.dp, iconSize = 20.dp, active = showLyrics)
+                }
                 Spacer(Modifier.width(8.dp))
-                TvIconButton(
-                    TvIcon.Lyrics,
-                    when { !lyricsEnabled -> "Letras desativadas nas configurações"; lyricsLoading -> "Buscando letra"; lyrics == null -> "Letra indisponível para esta faixa"; showLyrics -> "Ocultar letra"; else -> "Mostrar letra" },
-                    onClick = { lyricsShown = !lyricsShown },
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                    enabled = lyricsEnabled && lyrics != null,
-                    active = showLyrics,
-                )
-                Spacer(Modifier.width(8.dp))
-                TvIconButton(TvIcon.Vinyl, "Alternar entre capa e vinil", {
-                    visual = if (visual == TvPlayerVisual.Cover) TvPlayerVisual.Vinyl else TvPlayerVisual.Cover
-                }, size = 40.dp, iconSize = 20.dp, active = visual == TvPlayerVisual.Vinyl)
+                TvIconButton(TvIcon.Vinyl, if (vinyl) "Mostrar capa" else "Mostrar vinil",
+                    onToggleVinyl, size = 40.dp, iconSize = 20.dp, active = vinyl)
                 Spacer(Modifier.width(8.dp))
                 TvIconButton(TvIcon.SignalPath, "Checador de áudio e caminho do sinal", onAudioCheck, size = 40.dp, iconSize = 20.dp)
-                Spacer(Modifier.width(8.dp))
-                TvIconButton(TvIcon.Artists, "Sobre a banda", onArtist, size = 40.dp, iconSize = 20.dp, enabled = artist.isNotBlank())
+                if (artist.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    TvIconButton(TvIcon.Artists, "Sobre a banda", onArtist, size = 40.dp, iconSize = 20.dp)
+                }
             }
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(if (showLyrics) .8f else 1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     val coverSize = Modifier.sizeIn(maxWidth = if (showLyrics) 330.dp else 390.dp, maxHeight = if (showLyrics) 330.dp else 390.dp).aspectRatio(1f)
-                    when (visual) {
-                        TvPlayerVisual.Vinyl -> TvVinylRecord(cover, playing, coverSize)
-                        TvPlayerVisual.Cover -> Box(coverSize.clip(coverShape).background(Panel).border(1.dp, Hairline, coverShape), contentAlignment = Alignment.Center) {
+                    if (vinyl) TvVinylRecord(cover, playing, coverSize)
+                    else Box(coverSize.clip(coverShape).background(Panel).border(1.dp, Hairline, coverShape), contentAlignment = Alignment.Center) {
                         if (image != null) Image(image, "Capa de $album", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         else CobreBrandIcon(60.dp, monochrome = true)
-                        }
                     }
                 }
                 Column(Modifier.weight(if (showLyrics) 1.2f else 1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
@@ -1167,14 +1173,10 @@ internal fun TvNowPlayingScreen(
                         }
                     }
                     if (quality.isNotBlank()) TvPill(quality, Modifier.padding(top = 10.dp))
-                    if (showLyrics) TvLyricsPanel(lyrics, lyricsLoading, positionMs, Modifier.padding(top = 14.dp).weight(1f).fillMaxWidth())
+                    if (showLyrics) TvLyricsPanel(lyrics, false, positionMs, Modifier.padding(top = 14.dp).weight(1f).fillMaxWidth())
                 }
             }
-            TvSeekBar(position, duration, onSeekBy, onSeekTo, Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatClock(position), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                Text("-" + formatClock((duration - position).coerceAtLeast(0L)), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-            }
+            TvPlayerTimeline(positionMs, durationMs, onSeekBy, onSeekTo)
             Row(
                 Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1196,8 +1198,20 @@ internal fun TvNowPlayingScreen(
 }
 
 @Composable
+private fun TvPlayerTimeline(positionMs: () -> Long, durationMs: () -> Long, onSeekBy: (Long) -> Unit, onSeekTo: (Long) -> Unit) {
+    val position = positionMs()
+    val duration = durationMs()
+    TvSeekBar(position, duration, onSeekBy, onSeekTo, Modifier.fillMaxWidth())
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(formatClock(position), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+        Text("-" + formatClock((duration - position).coerceAtLeast(0L)), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
 internal fun TvQueueScreen(
     items: List<TvQueueEntry>,
+    canReorder: Boolean,
     onBack: () -> Unit,
     onPlay: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
@@ -1205,15 +1219,28 @@ internal fun TvQueueScreen(
 ) {
     val listState = rememberLazyListState()
     val firstActionFocus = remember { FocusRequester() }
-    RequestFocusOnShow(firstActionFocus)
+    val requestedRowFocus = remember { FocusRequester() }
+    var editing by remember { mutableStateOf<String?>(null) }
+    var restoreFocusAt by remember { mutableStateOf<Int?>(null) }
+    val firstAction = items.indexOfFirst { !it.isCurrent }.coerceAtLeast(0)
+    RequestFocusOnShow(firstActionFocus, items.isEmpty())
+    LaunchedEffect(restoreFocusAt, editing, items.size) {
+        val row = restoreFocusAt ?: return@LaunchedEffect
+        if (editing != null || items.isEmpty()) return@LaunchedEffect
+        listState.scrollToItem(row.coerceAtMost(items.lastIndex))
+        withFrameNanos { }
+        runCatching { requestedRowFocus.requestFocus() }
+        restoreFocusAt = null
+    }
     Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 52.dp, vertical = 30.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             CobreBrandIcon(24.dp, monochrome = true)
             Spacer(Modifier.width(8.dp))
-            TvIconButton(TvIcon.Back, "Voltar ao player", onBack, size = 44.dp)
+            TvIconButton(TvIcon.Back, "Voltar ao player", onBack, size = 44.dp,
+                focusRequester = if (items.isEmpty()) firstActionFocus else null)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text("Fila de reprodução", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("${items.size} faixas · escolha uma faixa ou reorganize o que vem a seguir", color = Muted, fontSize = 14.sp)
+                Text(plural(items.count { !it.isCurrent }, "faixa a seguir", "faixas a seguir"), color = Muted, fontSize = 13.sp)
             }
         }
         if (items.isEmpty()) {
@@ -1227,38 +1254,65 @@ internal fun TvQueueScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
-                listItemsIndexed(items, key = { index, item -> "$index:${item.title}:${item.artist}" }) { index, item ->
-                    val shape = RoundedCornerShape(16.dp)
+                listItemsIndexed(items, key = { _, item -> item.key }) { index, item ->
+                    val shape = RoundedCornerShape(12.dp)
                     Row(
-                        Modifier.fillMaxWidth().clip(shape).background(if (item.isCurrent) PanelHi else Panel)
-                            .border(1.dp, if (item.isCurrent) Copper.copy(alpha = .6f) else Hairline, shape)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("${index + 1}", color = Muted, fontSize = 16.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.widthIn(min = 34.dp))
-                        TvButton(
-                            text = if (item.isCurrent) "Tocando" else "Tocar",
-                            onClick = { onPlay(index) },
-                            icon = if (item.isCurrent) TvIcon.Pause else TvIcon.Play,
-                            primary = item.isCurrent,
-                            focusRequester = if (index == 0) firstActionFocus else null,
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(item.title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(listOf(item.artist, item.album).filter(String::isNotBlank).joinToString(" · "), color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val restoreRow = restoreFocusAt?.coerceAtMost(items.lastIndex)
+                        val focus = when (index) { restoreRow -> requestedRowFocus; firstAction -> firstActionFocus; else -> null }
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 50.dp)
+                                .then(if (focus == null) Modifier else Modifier.focusRequester(focus))
+                                .tvClickable(shape, focusedScale = 1f, ringWidth = 2.dp) {
+                                    if (item.isCurrent) onBack() else onPlay(item.index)
+                                }.background(if (item.isCurrent) PanelHi else Panel).padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            TvIconView(if (item.isCurrent) TvIcon.NowPlaying else TvIcon.Play, if (item.isCurrent) Copper2 else Muted, 18.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(item.title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val detail = listOf(item.artist, item.album).filter(String::isNotBlank).joinToString(" · ")
+                                if (detail.isNotEmpty()) Text(detail, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (item.isCurrent) TvPill("Tocando agora")
                         }
-                        TvButton("↑ Subir", { if (index > 0) onMove(index, index - 1) }, enabled = index > 0)
-                        TvButton("↓ Descer", { if (index < items.lastIndex) onMove(index, index + 1) }, enabled = index < items.lastIndex)
-                        TvButton("Remover", { onRemove(index) })
+                        if (!item.isCurrent) {
+                            TvIconButton(TvIcon.More, "Opções de ${item.title}", { editing = item.key }, size = 40.dp)
+                        }
                     }
                 }
             }
         }
     }
+    val editIndex = items.indexOfFirst { it.key == editing && !it.isCurrent }
+    val item = items.getOrNull(editIndex)
+    LaunchedEffect(editIndex, editing) { if (editing != null && item == null) editing = null }
+    if (item != null) {
+        fun closeOptions() { restoreFocusAt = editIndex; editing = null }
+        Dialog(onDismissRequest = ::closeOptions) {
+            val done = remember { FocusRequester() }
+            RequestFocusOnShow(done)
+            Column(Modifier.width(300.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(item.title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TvButton("Voltar à fila", ::closeOptions, focusRequester = done)
+                if (canReorder) {
+                    items.getOrNull(editIndex - 1)?.takeUnless { it.isCurrent }?.let { previous ->
+                        TvButton("Subir na fila", { onMove(item.index, previous.index) }, icon = TvIcon.Up)
+                    }
+                    items.getOrNull(editIndex + 1)?.let { next ->
+                        TvButton("Descer na fila", { onMove(item.index, next.index) }, icon = TvIcon.Down)
+                    }
+                }
+                TvButton("Remover da fila", { closeOptions(); onRemove(item.index) }, icon = TvIcon.Close)
+            }
+        }
+    }
 }
 
-private enum class TvPlayerVisual { Cover, Vinyl }
 
 @Composable
 internal fun TvLyricsPanel(lyrics: TvLyrics?, loading: Boolean, positionMs: () -> Long, modifier: Modifier = Modifier) {

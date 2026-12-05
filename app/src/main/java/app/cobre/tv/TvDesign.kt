@@ -158,7 +158,7 @@ internal fun tvBackdrop(mode: String, album: Color): Brush {
 }
 
 internal enum class TvIcon {
-    Up, Down, Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Filter, Replay, Settings, NowPlaying, Lyrics, SignalPath, Timer, Back, Refresh, Vinyl, Palette, Computer, Info, Close, Backup, Playlist,
+    Up, Down, Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Filter, Replay, Settings, NowPlaying, Lyrics, SignalPath, Timer, Back, Refresh, Vinyl, Palette, Computer, Info, Close, Backup, Playlist, More,
 }
 
 @Composable
@@ -372,6 +372,9 @@ internal fun DrawScope.drawTvIcon(icon: TvIcon, tint: Color) {
             ring(tint, s, 12f, 12f, 9f, 1.8f)
             drawCircle(tint, radius = 1f * s, center = Offset(12f * s, 8f * s))
             line(tint, s, 12f, 11f, 12f, 16.5f, 1.8f)
+        }
+        TvIcon.More -> {
+            for (x in listOf(5f, 12f, 19f)) drawCircle(tint, radius = 1.65f * s, center = Offset(x * s, 12f * s))
         }
         TvIcon.Up, TvIcon.Down -> {
             val upper = if (icon == TvIcon.Up) 14f else 10f

@@ -68,6 +68,7 @@ data class DesktopAlbum(val id: String, val title: String, val artist: String, v
 data class DesktopPlaylist(val id: String, val name: String, val tracks: List<DesktopTrack>, val missing: Int, val smart: Boolean = false)
 data class DesktopPlaylists(val entries: List<DesktopPlaylist>, val limited: Boolean)
 data class DesktopCatalog(val albums: List<DesktopAlbum>, val playlists: DesktopPlaylists?)
+internal class TvCatalogHttpException(val status: Int, message: String) : IllegalStateException(message)
 
 /** Miniaturas (grade, ~118 dp) gastam ~4x menos memória que a capa grande (player, detalhe). */
 enum class CoverSize(val maxPixels: Int) { Thumb(320), Full(700) }
@@ -179,7 +180,7 @@ class DesktopLibraryRepository(context: Context) {
                 }
                 val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val errorCode = runCatching { JSONObject(detail).optString("error") }.getOrDefault("")
-                throw IllegalStateException(when (status) {
+                throw TvCatalogHttpException(status, when (status) {
                     HttpURLConnection.HTTP_UNAUTHORIZED -> "A permissão da TV expirou ou foi revogada. Conecte o computador novamente."
                     HttpURLConnection.HTTP_FORBIDDEN -> "A permissão aprovada não inclui acesso à biblioteca. Revogue e autorize novamente."
                     HttpURLConnection.HTTP_UNAVAILABLE -> when (errorCode) {

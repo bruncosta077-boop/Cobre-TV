@@ -1,3 +1,10 @@
+## 0.41.0-rc.1 — Navegação e biblioteca da TV
+
+- A fila abre na faixa atual e mostra o que vem a seguir na ordem real da reprodução. Use as opções da faixa para mover ou remover.
+- O player lembra se você deixou a letra visível e se escolheu capa ou vinil. A barra mostra o controle de letra quando a faixa tem letra.
+- Atualizar a biblioteca consulta as duas fontes conectadas. A grade aproveita as cópias já carregadas, e o computador volta a ser consultado após uma falha de conexão.
+- As preferências abrem com foco na categoria selecionada. Cada categoria começa no topo e os rótulos do menu ficaram maiores para leitura à distância.
+
 ## 0.40.0-rc.1 — Biblioteca unificada
 
 - Adicione o celular em **Configurações → Conexões** para ver as duas bibliotecas juntas. As playlists e o Cobre Jam do computador continuam disponíveis.
