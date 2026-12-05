@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Base64
+import android.util.AtomicFile
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.IOException
 import java.net.Proxy
 import java.net.URI
@@ -16,10 +18,12 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal const val TV_PHONE_SCHEME = "cobre-phone"
@@ -88,24 +92,51 @@ private class PhoneGrant(
 internal class TvPhoneLibrary private constructor(context: Context) {
     private val account = TvIdRepository(context.applicationContext)
     private val grantGate = Mutex()
-    private class Selected(val catalog: TvPhoneCatalog, val accountKey: String, val ids: Map<Int, String>, val initial: PhoneGrant) {
-        @Volatile var grant: PhoneGrant = initial
-        @Volatile var refreshAt: Long = SystemClock.elapsedRealtime() + 20_000
+    private val catalogGate = Mutex()
+    private val catalogFile = AtomicFile(File(context.noBackupFilesDir, "cobre-tv-phone-catalog.json"))
+    private class Selected(val catalog: TvPhoneCatalog, val accountKey: String, val ids: Map<Int, String>, initial: PhoneGrant?) {
+        @Volatile var grant: PhoneGrant? = initial
+        @Volatile var refreshAt: Long = if (initial == null) 0L else SystemClock.elapsedRealtime() + 20_000
     }
     @Volatile private var selected: Selected? = null
 
     suspend fun sources() = account.phoneLibraries()
 
+    suspend fun restoreCached(): TvPhoneCatalog? = withContext(Dispatchers.IO) {
+        catalogGate.withLock {
+            currentCatalog()?.let { return@withLock it }
+            if (!account.isConnected) return@withLock null
+            val accountKey = account.phoneAccountKey
+            val scope = tvResumeScope(accountKey, account.savedEmail)
+            val cached = runCatching {
+                if (catalogFile.baseFile.length() > MAX_CATALOG_BYTES) return@runCatching null
+                val data = JSONObject(catalogFile.readFully().toString(Charsets.UTF_8))
+                if (data.optString("scope") != scope || System.currentTimeMillis() - data.optLong("savedAt") !in 0..CACHE_AGE_MS) {
+                    return@runCatching null
+                }
+                val id = data.getString("id").also { require(tvPhoneId.matches(it)) }
+                val source = TvPhoneSource(id, data.getString("name"))
+                val rows = data.getJSONArray("tracks")
+                require(rows.length() <= MAX_TRACKS)
+                buildSelection(source, accountKey, rows, null)
+            }.getOrNull()
+            if (account.phoneAccountKey != accountKey || !account.isConnected) return@withLock null
+            selected = cached
+            cached?.catalog
+        }
+    }
+
     suspend fun open(source: TvPhoneSource): TvPhoneCatalog = withContext(Dispatchers.IO) {
+        catalogGate.withLock { fetchCatalog(source) }
+    }
+
+    private suspend fun fetchCatalog(source: TvPhoneSource): TvPhoneCatalog {
         val accountKey = account.phoneAccountKey
         val grant = grantFor(source.id)
-        val logicalOrigin = "$TV_PHONE_SCHEME://${source.id}/${grant.instance}"
-        val ids = LinkedHashMap<Int, String>()
-        val seen = HashSet<String>()
-        val tracks = mutableListOf<DesktopTrack>()
+        val allRows = JSONArray()
         var offset = 0
         while (true) {
-            ensureActive()
+            currentCoroutineContext().ensureActive()
             val connection = grant.connection("/v1/library?offset=$offset")
             val page = try {
                 if (connection.responseCode != 200) throw IOException("O celular não liberou o catálogo.")
@@ -115,7 +146,7 @@ internal class TvPhoneLibrary private constructor(context: Context) {
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
-                        ensureActive()
+                        currentCoroutineContext().ensureActive()
                         if (bytes.size() + count > 2_000_000) throw IOException("Página do catálogo grande demais.")
                         bytes.write(buffer, 0, count)
                     }
@@ -124,7 +155,27 @@ internal class TvPhoneLibrary private constructor(context: Context) {
             } finally { connection.disconnect() }
             val rows = page.getJSONArray("tracks")
             require(rows.length() <= 250)
-            for (index in 0 until rows.length()) {
+            require(allRows.length() + rows.length() <= MAX_TRACKS)
+            for (index in 0 until rows.length()) allRows.put(rows.getJSONObject(index))
+            require(page.has("next"))
+            if (page.isNull("next")) break
+            val next = page.getInt("next")
+            require(next > offset && next == offset + rows.length() && next <= MAX_TRACKS)
+            offset = next
+        }
+        currentCoroutineContext().ensureActive()
+        if (account.phoneAccountKey != accountKey || !account.isConnected) throw TvPhoneClosed()
+        val loaded = buildSelection(source, accountKey, allRows, grant)
+        writeCatalog(source, accountKey, allRows)
+        selected = loaded
+        return loaded.catalog
+    }
+
+    private fun buildSelection(source: TvPhoneSource, accountKey: String, rows: JSONArray, grant: PhoneGrant?): Selected {
+        val ids = LinkedHashMap<Int, String>()
+        val seen = HashSet<String>()
+        val tracks = mutableListOf<DesktopTrack>()
+        for (index in 0 until rows.length()) {
                 val row = rows.getJSONObject(index)
                 val uuid = row.getString("id")
                 require(phoneTrackId.matches(uuid))
@@ -137,27 +188,54 @@ internal class TvPhoneLibrary private constructor(context: Context) {
                     artist = row.optString("artist").take(256), album = row.optString("album").take(512),
                     year = row.optInt("year"), durationSeconds = row.optDouble("dur", 0.0).coerceIn(0.0, 86400.0).toLong(),
                     trackNumber = row.optInt("no"), format = row.optString("fmt").take(10),
-                    albumArtist = row.optString("albumArtist").take(256), discNumber = row.optInt("disc"),
+                    albumArtist = row.optString("albumArtist").take(256), discNumber = row.optInt("disc"), phoneKey = uuid,
                     albumEditionId = row.optString("albumId").takeIf(phoneTrackId::matches),
                 )
-            }
-            require(page.has("next"))
-            if (page.isNull("next")) break
-            val next = page.getInt("next")
-            require(next > offset && next == offset + rows.length() && next <= 100_000)
-            offset = next
         }
-        ensureActive()
-        if (account.phoneAccountKey != accountKey || !account.isConnected) throw TvPhoneClosed()
         val albums = groupCatalogAlbums(tracks).map { album -> album.copy(id = "phone:${source.id}:${album.id}") }
-        val catalog = TvPhoneCatalog(source, logicalOrigin, albums)
-        selected = Selected(catalog, accountKey, ids, grant)
-        catalog
+        val catalog = TvPhoneCatalog(source, "$TV_PHONE_SCHEME://${source.id}/library", albums)
+        return Selected(catalog, accountKey, ids, grant)
     }
 
-    fun clear() { selected = null }
+    private fun writeCatalog(source: TvPhoneSource, accountKey: String, rows: JSONArray) {
+        val bytes = JSONObject().put("scope", tvResumeScope(accountKey, account.savedEmail))
+            .put("id", source.id).put("name", source.name).put("savedAt", System.currentTimeMillis())
+            .put("tracks", rows).toString().toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_CATALOG_BYTES) return
+        runCatching {
+            val stream = catalogFile.startWrite()
+            try {
+                stream.write(bytes)
+                catalogFile.finishWrite(stream)
+            } catch (error: IOException) {
+                catalogFile.failWrite(stream)
+                throw error
+            }
+        }
+    }
+
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        catalogGate.withLock {
+            selected = null
+            catalogFile.delete()
+        }
+    }
     fun currentCatalog(): TvPhoneCatalog? =
         selected?.takeIf { it.accountKey == account.phoneAccountKey && account.isConnected }?.catalog
+
+    fun connectLibrary(): HandoffLibrary? {
+        val catalog = currentCatalog() ?: return null
+        val instance = selected?.grant?.instance ?: return null
+        return HandoffLibrary(catalog.source.id, instance, catalog.origin, phone = true)
+    }
+
+    fun resolveTracks(keys: List<String>): List<DesktopTrack> {
+        val catalog = currentCatalog() ?: return emptyList()
+        val ids = selected?.takeIf { it.catalog === catalog }?.ids ?: return emptyList()
+        val tracks = catalog.albums.asSequence().flatMap { it.tracks.asSequence() }
+            .mapNotNull { track -> ids[track.id]?.let { it to track } }.toMap()
+        return keys.map { tracks[it] ?: return emptyList() }
+    }
 
     private suspend fun grantFor(id: String, expected: PhoneGrant? = null): PhoneGrant {
         val grant = account.phoneLibraryGrant(id)
@@ -175,7 +253,7 @@ internal class TvPhoneLibrary private constructor(context: Context) {
         val current = selected ?: throw TvPhoneClosed()
         val parts = uri.pathSegments
         if (uri.scheme != TV_PHONE_SCHEME || uri.host != current.catalog.source.id || uri.query != null || uri.fragment != null ||
-            parts.size != 4 || parts[0] != current.initial.instance || parts[1] != "tracks" ||
+            parts.size != 4 || parts[0] !in listOf("library", current.grant?.instance) || parts[1] != "tracks" ||
             parts[3] !in setOf("stream", "cover") || account.phoneAccountKey != current.accountKey || !account.isConnected
         ) throw TvPhoneClosed()
         val track = current.ids[parts[2].toIntOrNull()] ?: throw TvPhoneTrackUnavailable()
@@ -192,20 +270,23 @@ internal class TvPhoneLibrary private constructor(context: Context) {
             if (selected !== current || account.phoneAccountKey != current.accountKey) throw TvPhoneClosed()
             if (SystemClock.elapsedRealtime() >= current.refreshAt) {
                 try {
-                    current.grant = grantFor(current.catalog.source.id, current.initial)
+                    current.grant = grantFor(current.catalog.source.id, current.grant)
                     current.refreshAt = SystemClock.elapsedRealtime() + 20_000
                 } catch (error: TvIdException) {
                     if (error.status in setOf(401, 403)) throw TvPhoneClosed()
                     throw IOException("O celular está temporariamente indisponível.", error)
                 }
             }
-            current.grant
+            current.grant ?: throw TvPhoneClosed()
         }
         if (selected !== current || account.phoneAccountKey != current.accountKey) throw TvPhoneClosed()
         return grant.connection(path)
     }
 
     companion object {
+        private const val MAX_TRACKS = 100_000
+        private const val MAX_CATALOG_BYTES = 32 * 1024 * 1024
+        private const val CACHE_AGE_MS = 60L * 24 * 60 * 60 * 1_000
         @Volatile private var instance: TvPhoneLibrary? = null
         fun get(context: Context): TvPhoneLibrary = instance ?: synchronized(this) {
             instance ?: TvPhoneLibrary(context).also { instance = it }

@@ -285,6 +285,7 @@ private fun CobreTvContent(
     val desktopRepository = remember(context) { DesktopLibraryRepository(context) }
     val phoneLibrary = remember(context) { TvPhoneLibrary.get(context) }
     var phoneCatalog by remember(phoneLibrary) { mutableStateOf(phoneLibrary.currentCatalog()) }
+    var phoneManuallySelected by remember { mutableStateOf(false) }
     var phoneSources by remember { mutableStateOf(emptyList<TvPhoneSource>()) }
     val phoneRecovering by CobrePlaybackService.phoneRecovering.collectAsState()
     val desktopDiscovery = remember(context) { DesktopDiscovery(context) }
@@ -325,6 +326,10 @@ private fun CobreTvContent(
     var busy by remember { mutableStateOf(false) }
     var showConnectionsDialog by remember { mutableStateOf(false) }
     var settingsCategory by remember { mutableStateOf("Conta") }
+    var accountReplay by remember(serverAddress, accountEmail) { mutableStateOf<TvAccountReplay?>(null) }
+    var replayError by remember(serverAddress, accountEmail) { mutableStateOf<String?>(null) }
+    var localReplay by remember { mutableStateOf(false) }
+    var replayRefresh by remember { mutableIntStateOf(0) }
     fun openLibraryConnections() {
         settingsCategory = if (accountEmail.isBlank()) "Conta" else "Conexões"
         showConnectionsDialog = true
@@ -342,6 +347,8 @@ private fun CobreTvContent(
     }
     var showPlayerLyrics by remember { mutableStateOf(settingsPrefs.getBoolean("player-lyrics", true)) }
     var playerVinyl by remember { mutableStateOf(settingsPrefs.getBoolean("player-vinyl", false)) }
+    var cinema by remember { mutableStateOf(false) }
+    var playerMeter by remember { mutableStateOf(TvMeter.Off) }
     fun togglePlayerLyrics() {
         showPlayerLyrics = !showPlayerLyrics
         settingsPrefs.edit().putBoolean("player-lyrics", showPlayerLyrics).apply()
@@ -373,9 +380,27 @@ private fun CobreTvContent(
     var backupMessage by remember { mutableStateOf("") }
     var backupNextSection by remember { mutableStateOf<String?>(null) }
     var replayYear by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) }
+    var section by remember { mutableStateOf(TvSection.Albums) }
+    val showReplayPreferences = showConnectionsDialog && settingsCategory == "Replay e Last.fm"
+    LaunchedEffect(accountEmail, serverAddress, replayYear, section, showReplayPreferences, replayRefresh) {
+        if (accountEmail.isBlank() || (section != TvSection.Replay && !showReplayPreferences)) return@LaunchedEffect
+        accountReplay = accountReplay?.copy(summary = null)
+        while (isActive) {
+            try {
+                accountReplay = parseAccountReplay(idRepository.exchangeReplay(org.json.JSONObject().put("action", "summary").put("year", replayYear)))
+                replayError = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                replayError = if (failure is TvIdException && failure.status == 404) "Atualize o Cobre Server para usar o Replay da conta."
+                    else failure.message ?: "Não foi possível abrir o Replay da conta."
+            }
+            if (section != TvSection.Replay) break
+            delay(30_000)
+        }
+    }
     var artistInfo by remember { mutableStateOf<ArtistInfo?>(null) }
     var artistInfoLoading by remember { mutableStateOf(false) }
-    var section by remember { mutableStateOf(TvSection.Albums) }
     val collectionHost = idRepository.desktopHostId
     val collectionGrant = idRepository.desktopGrantId
     val shared = remember(serverAddress, accountEmail, collectionHost, collectionGrant) {
@@ -425,7 +450,7 @@ private fun CobreTvContent(
         audioDspConfig = config
         config.save(context)
         CobrePlaybackService.applyAudioProcessing(config)
-        audioDspMessage = if (config.processingEnabled) {
+        audioDspMessage = if (config.processingEnabled || config.audioMetersEnabled || config.replayGainMode != TvReplayGainMode.Off) {
             "Processamento aplicado. A faixa foi retomada no mesmo ponto."
         } else {
             "Processamento desligado. A saída normal da TV foi restaurada."
@@ -568,6 +593,7 @@ private fun CobreTvContent(
         when {
             showAmbient -> showAmbient = false
             showQueue -> showQueue = false
+            showNowPlaying && cinema -> cinema = false
             showNowPlaying -> showNowPlaying = false
             viewingArtist != null -> viewingArtist = null
             viewingPlaylist != null -> viewingPlaylist = null
@@ -640,6 +666,7 @@ private fun CobreTvContent(
 
     val room = jam.room
     val jamReady = sessionReady && !activeGrantToken.isBlank() && collectionHost != null && collectionGrant != null && desktopAlbums.isNotEmpty()
+    val jamPhone = phoneLibrary.connectLibrary()?.takeIf { phoneAlbums.isNotEmpty() }
     val jamLive = room != null && player.currentMediaItem?.mediaMetadata?.extras?.getString(JAM_ROOM) == room.id &&
         player.playbackState != Player.STATE_ENDED
     fun jamItem(roomId: String, entry: JamEntry): MediaItem? {
@@ -652,13 +679,13 @@ private fun CobreTvContent(
         return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
     }
 
-    LaunchedEffect(jam, room?.id, desktopAlbums, jamReady) {
+    LaunchedEffect(jam, room?.id, desktopAlbums, phoneAlbums, jamReady, jamPhone) {
         if (room == null) return@LaunchedEffect
-        if (!jamReady) {
+        if (if (room.phone) jamPhone == null else !jamReady) {
             jam.detach()
             return@LaunchedEffect
         }
-        val index = withContext(Dispatchers.Default) { JamSearchIndex(desktopAlbums) }
+        val index = withContext(Dispatchers.Default) { JamSearchIndex(if (room.phone) phoneAlbums else desktopAlbums) }
         while (isActive) {
             jam.sync(index)
             if (jam.room?.id != room.id) break
@@ -718,9 +745,10 @@ private fun CobreTvContent(
     }
 
     fun useComputer() {
+        phoneManuallySelected = true
         if (viewingAlbum?.tracks?.firstOrNull()?.id?.let { it < 0 } == true) viewingAlbum = null
-        phoneLibrary.clear()
         phoneCatalog = null
+        scope.launch { phoneLibrary.clear() }
         CobrePlaybackService.updatePlaybackCopies(null)
         if (player.currentMediaItem?.localConfiguration?.uri?.scheme == TV_PHONE_SCHEME) {
             player.stop()
@@ -761,7 +789,32 @@ private fun CobreTvContent(
         }
     }
 
+    LaunchedEffect(serverAddress, accountEmail, phoneManuallySelected) {
+        if (accountEmail.isBlank() || phoneManuallySelected) return@LaunchedEffect
+        val cached = phoneLibrary.restoreCached() ?: return@LaunchedEffect
+        phoneCatalog = cached
+        var retry = 10_000L
+        while (isActive) {
+            try {
+                loadPhoneCatalog(cached.source)
+                return@LaunchedEffect
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: TvIdException) {
+                if (failure.status == 403) {
+                    useComputer()
+                    return@LaunchedEffect
+                }
+            } catch (_: Exception) {
+                // A cópia salva permanece disponível para navegar durante uma queda de rede.
+            }
+            delay(retry)
+            retry = (retry * 2).coerceAtMost(60_000L)
+        }
+    }
+
     fun usePhone(source: TvPhoneSource) {
+        phoneManuallySelected = true
         scope.launch {
             busy = true
             try {
@@ -999,20 +1052,31 @@ private fun CobreTvContent(
         }
     }
     // Continuar de onde parou: recoloca a última fila (pausada) assim que a biblioteca estiver disponível.
-    LaunchedEffect(desktopAlbums.isNotEmpty(), phoneAlbums.isNotEmpty(), computerScope, phoneScope) {
+    LaunchedEffect(desktopAlbums, phoneAlbums, computerScope, phoneScope, trackIndexMap) {
         if (albums.isEmpty() || resumeAttempted) return@LaunchedEffect
         if (player.mediaItemCount > 0) return@LaunchedEffect
         val state = TvResumeCodec.decode(resumePrefs.getString(CobrePlaybackService.RESUME_KEY, null)) ?: return@LaunchedEffect
         val legacyIds = state.libraryScope != null && state.libraryScope == phoneScope && state.trackIds.all { it >= 0 }
-        if (state.libraryScope == null || state.libraryScope !in listOf(computerScope, phoneScope)) return@LaunchedEffect
+        val availableScopes = setOfNotNull(computerScope?.takeIf { desktopAlbums.isNotEmpty() }, phoneScope?.takeIf { phoneAlbums.isNotEmpty() })
+        val savedScopes = state.libraryScopes.ifEmpty { listOfNotNull(state.libraryScope) }
+        if (savedScopes.isEmpty() || !availableScopes.containsAll(savedScopes)) return@LaunchedEffect
         val ids = if (legacyIds) state.trackIds.map { -1 - it } else state.trackIds
-        val tracks = ids.mapNotNull { trackIndexMap.track(it) }
+        val phoneKeys = state.phoneKeys.filterNotNull().toSet()
+        val sharedByKey = if (phoneKeys.isEmpty()) emptyMap() else withContext(Dispatchers.Default) {
+            phoneAlbums.asSequence().flatMap { it.tracks.asSequence() }
+                .mapNotNull { track -> track.phoneKey?.takeIf { it in phoneKeys }?.let { it to track } }.toMap()
+        }
+        if (player.mediaItemCount > 0) return@LaunchedEffect
+        val tracks = ids.mapIndexedNotNull { index, id ->
+            val key = state.phoneKeys.getOrNull(index)
+            val track = if (key == null) trackIndexMap.track(id) else sharedByKey[key]
+            track?.let { index to it }
+        }
         if (tracks.isEmpty()) return@LaunchedEffect
         resumeAttempted = true
-        val currentId = ids.getOrNull(state.index)
-        val matchedIndex = tracks.indexOfFirst { it.id == currentId }
+        val matchedIndex = tracks.indexOfFirst { it.first == state.index }
         val start = matchedIndex.coerceAtLeast(0)
-        player.setMediaItems(tracks.map(::mediaItemFor), start, if (matchedIndex < 0) 0L else state.positionMs)
+        player.setMediaItems(tracks.map { mediaItemFor(it.second) }, start, if (matchedIndex < 0) 0L else state.positionMs)
         player.shuffleModeEnabled = state.shuffle
         player.repeatMode = state.repeatMode
         trackIndex = start
@@ -1225,10 +1289,16 @@ private fun CobreTvContent(
                 onToggleLyrics = ::togglePlayerLyrics,
                 vinyl = playerVinyl,
                 onToggleVinyl = ::togglePlayerVinyl,
+                cinema = cinema,
+                onToggleCinema = { cinema = !cinema },
+                meter = playerMeter.takeIf { audioDspConfig.audioMetersEnabled } ?: TvMeter.Off,
+                onCycleMeter = if (audioDspConfig.audioMetersEnabled) {
+                    { playerMeter = TvMeter.entries[(playerMeter.ordinal + 1) % TvMeter.entries.size] }
+                } else null,
                 onAudioCheck = { showAudioChecker = true },
                 sleepRemainingMs = { sleepRemainingMs },
                 onSleepTimer = { cycleSleepTimer() },
-                onBack = { showNowPlaying = false },
+                onBack = { if (cinema) cinema = false else showNowPlaying = false },
                 onQueue = { if (jamLive) showJam = true else showQueue = true },
                 jamOrder = modesBeforeJam != null,
                 onArtist = { viewingArtist = currentArtist; showNowPlaying = false },
@@ -1308,11 +1378,13 @@ private fun CobreTvContent(
                                 },
                             )
                             section == TvSection.Replay -> TvReplayScreen(
-                                summary = remember(listeningHistoryRevision, replayYear) {
+                                summary = accountReplay?.summary?.takeIf { accountReplay?.enabled == true && !localReplay } ?: remember(listeningHistoryRevision, replayYear) {
                                     buildTvReplay(listeningHistory.read(), replayYear)
                                 },
                                 year = replayYear,
                                 onYearChange = { replayYear = it },
+                                accountHistory = accountReplay?.enabled == true && accountReplay?.summary != null && !localReplay,
+                                onToggleHistory = if (accountReplay?.enabled == true) { { localReplay = !localReplay } } else null,
                             )
                             albums.isEmpty() -> TvEmptyLibrary(
                                 message = connectionMessage,
@@ -1462,6 +1534,8 @@ private fun CobreTvContent(
             onOpen = {
                 if (collectionHost != null && collectionGrant != null) scope.launch { jam.open(collectionHost, collectionGrant) }
             },
+            phoneName = phoneCatalog?.source?.name?.takeIf { jamPhone != null },
+            onOpenPhone = { jamPhone?.let { library -> scope.launch { jam.open(library.id, library.grantId) } } },
             onStart = startJam@{
                 val current = jam.room ?: return@startJam
                 val items = jam.pending.mapNotNull { jamItem(current.id, it) }
@@ -1515,6 +1589,7 @@ private fun CobreTvContent(
                             Text("CONEXÃO", color = Copper2, fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 1.dp))
                             TvSettingsNavItem(TvIcon.Artists, "Conta", settingsCategory == "Conta", categoryFocus) { settingsCategory = "Conta" }
                             TvSettingsNavItem(TvIcon.Computer, "Conexões", settingsCategory == "Conexões", categoryFocus) { settingsCategory = "Conexões" }
+                            TvSettingsNavItem(TvIcon.Replay, "Replay e Last.fm", settingsCategory == "Replay e Last.fm", categoryFocus) { settingsCategory = "Replay e Last.fm" }
                             TvSettingsNavItem(TvIcon.SignalPath, "Acesso remoto", settingsCategory == "Acesso remoto", categoryFocus) { settingsCategory = "Acesso remoto" }
                             Text("APLICATIVO", color = Copper2, fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 1.dp))
                             TvSettingsNavItem(TvIcon.Backup, "Backup", settingsCategory == "Backup", categoryFocus) { settingsCategory = "Backup" }
@@ -1696,6 +1771,17 @@ private fun CobreTvContent(
                                 }
                                 Text("Mistura uma pequena parte dos canais para uma escuta mais natural em fones estéreo.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                             }
+                            ConnectionSection("", "ReplayGain e medidores", icon = TvIcon.Replay) {
+                                TvButton("ReplayGain · ${audioDspConfig.replayGainMode.label}", onClick = {
+                                    val modes = TvReplayGainMode.entries
+                                    applyAudioDsp(audioDspConfig.copy(replayGainMode = modes[(audioDspConfig.replayGainMode.ordinal + 1) % modes.size]))
+                                }, icon = TvIcon.SignalPath, compact = true)
+                                TvButton(if (audioDspConfig.audioMetersEnabled) "Medidores PCM ligados" else "Medidores PCM desligados",
+                                    onClick = { applyAudioDsp(audioDspConfig.copy(audioMetersEnabled = !audioDspConfig.audioMetersEnabled)) },
+                                    icon = TvIcon.Replay, compact = true, active = audioDspConfig.audioMetersEnabled)
+                                Text("ReplayGain usa as tags da faixa ou do álbum. VU e espectro leem o PCM; no passthrough ficam sem leitura.",
+                                    color = Muted, fontSize = 10.sp)
+                            }
                             ConnectionSection("4", "Aplicar", icon = TvIcon.Refresh) {
                                 Text("O Cobre reconfigura o player e retoma a fila no ponto atual. EQ e crossfeed são aplicados a PCM; com ambos desligados, o caminho original, inclusive passthrough/offload quando disponível, fica livre.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                                 TvButton("Aplicar processamento", onClick = { applyAudioDsp(audioDspConfig) }, icon = TvIcon.Refresh, compact = true, primary = true)
@@ -1713,6 +1799,16 @@ private fun CobreTvContent(
                                 }, icon = TvIcon.Lyrics, compact = true, active = lookupLyrics)
                                 if (lookupLyrics) TvButton(if (showPlayerLyrics) "Mostrar letras no player" else "Letras ocultas no player",
                                     ::togglePlayerLyrics, icon = TvIcon.Lyrics, compact = true, active = showPlayerLyrics)
+                            }
+                        }
+
+                        if (settingsCategory == "Replay e Last.fm") {
+                            ConnectionSection("", "Histórico de reprodução", icon = TvIcon.Replay) {
+                                if (accountEmail.isBlank()) TvButton("Entrar na Conta Cobre", { settingsCategory = "Conta" }, icon = TvIcon.Artists, compact = true)
+                                else TvReplayPreferences(accountReplay, replayError, idRepository::exchangeReplay) { state ->
+                                    accountReplay = state
+                                    replayRefresh++
+                                }
                             }
                         }
 

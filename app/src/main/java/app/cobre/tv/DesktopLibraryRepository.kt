@@ -43,6 +43,7 @@ data class DesktopTrack(
     val discNumber: Int = 0,
     val albumEditionId: String? = null,
     val coverRevision: String? = null,
+    val phoneKey: String? = null,
 )
 
 val DesktopTrack.qualityLabel: String
@@ -94,7 +95,10 @@ class DesktopLibraryRepository(context: Context) {
                 .setTrackNumber(track.trackNumber.takeIf { it > 0 }).setDiscNumber(track.discNumber.takeIf { it > 0 })
                 .setExtras(android.os.Bundle().apply {
                     putString(TV_RESUME_SCOPE_KEY, tvResumeScope(hostId, email))
-                    if (!origin.startsWith("$TV_PHONE_SCHEME://")) {
+                    if (track.phoneKey != null) {
+                        putString(HANDOFF_HOST, android.net.Uri.parse(origin).host)
+                        putString(HANDOFF_PHONE_TRACK, track.phoneKey)
+                    } else {
                         putString(HANDOFF_HOST, hostId)
                         putInt(HANDOFF_SOURCE_ID, track.id)
                     }

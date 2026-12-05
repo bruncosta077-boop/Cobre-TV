@@ -65,6 +65,11 @@ class TvIdRepository(context: Context) {
         request("/v1/collection", "POST", body.put("hostId", host).put("grantId", grant), authorize = true)
     }
 
+    internal suspend fun exchangeReplay(body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        ensureConnectSession()
+        request("/v1/replay", "POST", body, authorize = true)
+    }
+
     fun saveServerUrl(raw: String) {
         val normalized = normalizeUrl(raw)
         prefs.edit().putString("server_url", normalized).apply()

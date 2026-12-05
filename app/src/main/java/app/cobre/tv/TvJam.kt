@@ -34,7 +34,7 @@ internal const val JAM_ENTRY = "cobre.jam.entry"
 
 internal data class JamRequest(val id: String, val query: String)
 internal data class JamEntry(val id: String, val trackId: Int, val title: String, val artist: String, val by: String)
-internal data class JamRoom(val id: String, val code: String, val expiresAt: Long, val guests: Int, val queue: List<JamEntry>, val searches: List<JamRequest>)
+internal data class JamRoom(val id: String, val code: String, val expiresAt: Long, val guests: Int, val queue: List<JamEntry>, val searches: List<JamRequest>, val phone: Boolean)
 
 internal class TvJamState(private val send: suspend (JSONObject) -> JSONObject) {
     private val gate = Mutex()
@@ -112,7 +112,7 @@ internal class TvJamState(private val send: suspend (JSONObject) -> JSONObject) 
         }
         room = JamRoom(json.getString("id"), json.getString("code"), json.getLong("expiresAt"), json.getInt("guests"),
             array("queue") { JamEntry(it.getString("id"), it.getInt("trackId"), it.getString("title"), it.optString("artist"), it.getString("by")) },
-            array("searches") { JamRequest(it.getString("id"), it.getString("query")) })
+            array("searches") { JamRequest(it.getString("id"), it.getString("query")) }, json.optBoolean("phone"))
     }
 }
 
@@ -146,6 +146,8 @@ internal fun TvJamDialog(
     live: Boolean,
     nowPlaying: String,
     onOpen: () -> Unit,
+    phoneName: String?,
+    onOpenPhone: () -> Unit,
     onStart: () -> Unit,
     onManage: (String, String?, Int) -> Unit,
     onDismiss: () -> Unit,
@@ -168,9 +170,12 @@ internal fun TvJamDialog(
                     TvIconButton(TvIcon.Close, "Fechar painel do Jam", onDismiss, size = 34.dp, focusRequester = initialFocus)
                 }
                 if (room == null) {
-                    Text(if (ready) "Abra uma sessão para receber músicas dos celulares. Você controla a fila nesta TV."
-                        else "Conecte a TV à biblioteca do Desktop antes de abrir uma sessão.", color = Muted, fontSize = 13.sp)
-                    TvButton("Abrir sessão", onOpen, icon = TvIcon.Playlist, primary = true, enabled = ready && !state.busy)
+                    Text(if (ready || phoneName != null) "Escolha a biblioteca da sessão. Você controla a fila nesta TV."
+                        else "Conecte uma biblioteca antes de abrir uma sessão.", color = Muted, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (ready) TvButton("Computador", onOpen, icon = TvIcon.Computer, enabled = !state.busy)
+                        if (phoneName != null) TvButton(phoneName, onOpenPhone, icon = TvIcon.Playlist, enabled = !state.busy)
+                    }
                 } else {
                     Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                         val qr = remember(server, room.id) {

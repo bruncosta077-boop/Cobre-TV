@@ -29,7 +29,10 @@ internal data class ConnectDevice(
     val title: String?,
     val handoffId: String?,
     val status: String?,
-)
+    val extraLibraryId: String = "",
+) {
+    fun accepts(id: String?) = !id.isNullOrBlank() && (id == libraryId || id == extraLibraryId)
+}
 
 internal fun parseConnectDevices(root: JSONObject): List<ConnectDevice> {
     val list = root.optJSONArray("devices") ?: return emptyList()
@@ -40,7 +43,7 @@ internal fun parseConnectDevices(root: JSONObject): List<ConnectDevice> {
         ConnectDevice(row.getString("id"), row.optString("name", "Aparelho Cobre"), row.optBoolean("current"),
             state?.optString("libraryId").orEmpty(), state?.optBoolean("canSendQueue") == true,
             row.optJSONObject("meta")?.optJSONObject("nowPlaying")?.optString("title")?.takeIf(String::isNotBlank),
-            transfer?.optString("id"), transfer?.optString("status"))
+            transfer?.optString("id"), transfer?.optString("status"), state?.optString("extraLibraryId").orEmpty())
     }
 }
 
@@ -105,7 +108,7 @@ internal fun ConnectHandoffPanel(
     }
 
     val own = devices.firstOrNull(ConnectDevice::current)
-    val targets = devices.filter { !it.current && it.libraryId.isNotBlank() && it.libraryId == own?.libraryId }
+    val targets = devices.filter { !it.current && (it.accepts(own?.libraryId) || own?.accepts(it.libraryId) == true) }
     val ready = online && transferId == null && !submitting
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (targets.isEmpty()) Text(
@@ -117,8 +120,8 @@ internal fun ConnectHandoffPanel(
                 Text(target.name)
                 target.title?.let { Text(it, maxLines = 1) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    button("Enviar fila", ready && own?.canSend == true) { own?.let { request(it.id, target.id) } }
-                    button("Trazer fila", ready && target.canSend) { own?.let { request(target.id, it.id) } }
+                    button("Enviar fila", ready && own?.canSend == true && target.accepts(own.libraryId)) { own?.let { request(it.id, target.id) } }
+                    button("Trazer fila", ready && target.canSend && own?.accepts(target.libraryId) == true) { own?.let { request(target.id, it.id) } }
                 }
             }
         }

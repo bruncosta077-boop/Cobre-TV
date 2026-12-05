@@ -46,6 +46,8 @@ class CobrePlaybackService : MediaSessionService() {
     private var recoveryAttempts = 0
     private var recoveryJob: Job? = null
     private var sleepJob: Job? = null
+    private var sleepVolume = 1f
+    private var replayVolume = 1f
     @Volatile private var sleepDeadlineMs = 0L
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -70,18 +72,30 @@ class CobrePlaybackService : MediaSessionService() {
             .build()
         activeService = this
         serviceScope.launch {
+            fun phoneLibrary() = TvPhoneLibrary.get(this@CobrePlaybackService).connectLibrary()
+            fun computerLibrary(): HandoffLibrary? {
+                val host = idRepository.desktopHostId ?: return null
+                val grant = idRepository.desktopGrantId ?: return null
+                val address = idRepository.desktopOrigin.takeIf(String::isNotBlank) ?: return null
+                return HandoffLibrary(host, grant, address)
+            }
             receiveConnectPlayback(
                 player = { player },
                 account = { if (idRepository.isConnected) idRepository.serverUrl to idRepository.savedEmail else null },
                 exchange = idRepository::exchangeConnectPlayback,
-                library = {
-                    val host = idRepository.desktopHostId
-                    val grant = idRepository.desktopGrantId
-                    val address = idRepository.desktopOrigin
-                    if (host == null || grant == null || address.isBlank())
-                        null else HandoffLibrary(host, grant, address)
+                library = select@{
+                    val phone = phoneLibrary()
+                    if (phone != null && (player.mediaItemCount == 0 ||
+                        player.connectPhoneTrack(player.currentMediaItemIndex, phone.id) != null)) return@select phone
+                    computerLibrary() ?: phone
                 },
+                alternateLibrary = { if (it?.phone == true) computerLibrary() else phoneLibrary() },
                 resolveQueue = resolve@{ library, queue ->
+                    if (library.phone) return@resolve withContext(Dispatchers.Default) {
+                        TvPhoneLibrary.get(this@CobrePlaybackService).resolveTracks(queue.phoneTracks).map {
+                            desktopLibrary.mediaItem(library.origin, it, library.origin, idRepository.savedEmail)
+                        }
+                    }
                     val grant = idRepository.refreshDesktopGrant()
                     setAuthorization(grant.token)
                     val email = idRepository.savedEmail
@@ -156,11 +170,10 @@ class CobrePlaybackService : MediaSessionService() {
     private fun buildPlayer(config: TvAudioDspConfig, idRepository: TvIdRepository): ExoPlayer {
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink {
-                val processors = if (config.processingEnabled) {
-                    arrayOf<androidx.media3.common.audio.AudioProcessor>(CobreDspAudioProcessor(config))
-                } else {
-                    emptyArray()
-                }
+                val processors = buildList<androidx.media3.common.audio.AudioProcessor> {
+                    if (config.processingEnabled) add(CobreDspAudioProcessor(config))
+                    if (config.audioMetersEnabled) add(TvAudioTap())
+                }.toTypedArray()
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(false)
                     .setAudioProcessors(processors)
@@ -188,6 +201,14 @@ class CobrePlaybackService : MediaSessionService() {
             .build()
         // Cada player novo (inclusive o recriado ao aplicar o EQ) ganha a mesma recuperação de erros.
         built.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                if (built !== player || config.replayGainMode == TvReplayGainMode.Off) return
+                val metadata = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }?.let { group ->
+                    (0 until group.length).firstOrNull(group::isTrackSelected)?.let { group.getTrackFormat(it).metadata }
+                }
+                replayVolume = metadata?.let(::tvReplayGain)?.volume(config.replayGainMode) ?: 1f
+                updateVolume()
+            }
             override fun onPlayerError(error: PlaybackException) = recoverFromError(built, idRepository, error)
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady) {
@@ -203,6 +224,10 @@ class CobrePlaybackService : MediaSessionService() {
                 } else saveResumeSnapshot()
             }
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                if (built !== player) return
+                replayVolume = 1f
+                updateVolume()
+                TvAudioLevels.clear()
                 recoveryJob?.cancel()
                 recoveryAttempts = 0
                 _phoneRecovering.value = false
@@ -316,17 +341,22 @@ class CobrePlaybackService : MediaSessionService() {
         val extras = player.currentMediaItem?.mediaMetadata?.extras ?: return
         val scope = extras.getString(TV_RESUME_SCOPE_KEY) ?: return
         val jamPrefs = if (extras.getString(JAM_ROOM) != null) getSharedPreferences("cobre-tv-settings", Context.MODE_PRIVATE) else null
-        val ids = (0 until player.mediaItemCount).mapNotNull { slot ->
+        val entries = (0 until player.mediaItemCount).map { slot ->
             val item = player.getMediaItemAt(slot)
-            item.mediaId.toIntOrNull().takeIf { item.mediaMetadata.extras?.getString(TV_RESUME_SCOPE_KEY) == scope }
+            val id = item.mediaId.toIntOrNull() ?: return
+            val itemScope = item.mediaMetadata.extras?.getString(TV_RESUME_SCOPE_KEY) ?: return
+            Triple(id, itemScope, item.mediaMetadata.extras?.getString(HANDOFF_PHONE_TRACK))
         }
         val state = TvResumeCodec.build(
-            queueIds = ids,
+            queueIds = entries.map { it.first },
             currentId = player.currentMediaItem?.mediaId?.toIntOrNull(),
             positionMs = player.currentPosition,
             shuffle = jamPrefs?.getBoolean("shuffle", false) ?: player.shuffleModeEnabled,
             repeatMode = jamPrefs?.getInt("repeat-mode", Player.REPEAT_MODE_OFF) ?: player.repeatMode,
             libraryScope = scope,
+            currentIndex = player.currentMediaItemIndex,
+            libraryScopes = entries.map { it.second },
+            phoneKeys = entries.map { it.third },
         ) ?: return
         getSharedPreferences(RESUME_PREFS, Context.MODE_PRIVATE).edit().putString(RESUME_KEY, TvResumeCodec.encode(state)).apply()
     }
@@ -336,7 +366,8 @@ class CobrePlaybackService : MediaSessionService() {
         sleepJob?.cancel()
         if (minutes <= 0) {
             sleepDeadlineMs = 0L
-            runCatching { player.volume = 1f }
+            sleepVolume = 1f
+            updateVolume()
             return
         }
         val deadline = SystemClock.elapsedRealtime() + minutes * 60_000L
@@ -346,7 +377,8 @@ class CobrePlaybackService : MediaSessionService() {
                 while (isActive) {
                     val remaining = deadline - SystemClock.elapsedRealtime()
                     if (remaining <= 0L) break
-                    runCatching { player.volume = TvSleepTimer.volume(remaining) }
+                    sleepVolume = TvSleepTimer.volume(remaining)
+                    updateVolume()
                     delay(1_000L)
                 }
                 if (isActive) {
@@ -355,13 +387,18 @@ class CobrePlaybackService : MediaSessionService() {
                 }
             } finally {
                 if (sleepDeadlineMs == deadline) sleepDeadlineMs = 0L
-                runCatching { player.volume = 1f }
+                sleepVolume = 1f
+                updateVolume()
             }
         }
     }
 
     private fun toast(message: String) {
         Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun updateVolume() {
+        if (::player.isInitialized) player.volume = sleepVolume * replayVolume
     }
 
     private fun rebuildPlayerWithProcessing(config: TvAudioDspConfig) {
@@ -378,6 +415,8 @@ class CobrePlaybackService : MediaSessionService() {
         val replacement = buildPlayer(config, TvIdRepository(this))
         mediaSession?.setPlayer(replacement)
         player = replacement
+        replayVolume = 1f
+        updateVolume()
         previousPlayer.release()
         if (mediaItems.isNotEmpty()) {
             replacement.setMediaItems(mediaItems, currentIndex.coerceIn(0, mediaItems.lastIndex), currentPosition.coerceAtLeast(0L))

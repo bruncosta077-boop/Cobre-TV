@@ -158,7 +158,7 @@ internal fun tvBackdrop(mode: String, album: Color): Brush {
 }
 
 internal enum class TvIcon {
-    Up, Down, Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Filter, Replay, Settings, NowPlaying, Lyrics, SignalPath, Timer, Back, Refresh, Vinyl, Palette, Computer, Info, Close, Backup, Playlist, More,
+    Up, Down, Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Albums, Artists, Star, Search, Filter, Replay, Settings, NowPlaying, Lyrics, SignalPath, Timer, Back, Refresh, Vinyl, Palette, Computer, Info, Close, Backup, Playlist, More, Cinema,
 }
 
 @Composable
@@ -312,6 +312,14 @@ internal fun DrawScope.drawTvIcon(icon: TvIcon, tint: Color) {
             bar(tint, s, 4.5f, 10f, 3.2f, 9f, 1.4f)
             bar(tint, s, 10.4f, 4.5f, 3.2f, 14.5f, 1.4f)
             bar(tint, s, 16.3f, 8f, 3.2f, 11f, 1.4f)
+        }
+        TvIcon.Cinema -> {
+            strokePath(tint, s, 1.8f) { u ->
+                moveTo(4f * u, 10f * u); lineTo(4f * u, 5f * u); lineTo(9f * u, 5f * u)
+                moveTo(15f * u, 5f * u); lineTo(20f * u, 5f * u); lineTo(20f * u, 10f * u)
+                moveTo(4f * u, 14f * u); lineTo(4f * u, 19f * u); lineTo(9f * u, 19f * u)
+                moveTo(15f * u, 19f * u); lineTo(20f * u, 19f * u); lineTo(20f * u, 14f * u)
+            }
         }
         TvIcon.Lyrics -> {
             line(tint, s, 4f, 6f, 15f, 6f, 1.8f)

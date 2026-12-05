@@ -1,3 +1,12 @@
+## 0.42.0-rc.1 — Biblioteca contínua e Cinema
+
+- A TV lembra o celular selecionado e carrega o catálogo e as capas salvas enquanto consulta a rede. A fila pode voltar pausada no mesmo ponto com faixas das duas fontes.
+- Cobre Connect transfere a fila da biblioteca compartilhada entre Mobile e TV. O celular controla a TV, e o anfitrião pode abrir um Jam com músicas do celular.
+- O modo Cinema põe a letra em tela cheia com a cor da capa. Quando falta letra, a capa ou o vinil ganha destaque.
+- Em **Configurações → Áudio**, ative o ReplayGain por faixa ou álbum e os medidores opcionais de VU e espectro para áudio PCM.
+- Em **Configurações → Replay e Last.fm**, ative um histórico da Conta Cobre para reunir TV, Mobile e Desktop. Para registrar audições da TV no Last.fm, configure o serviço no Server e vincule a conta pelo QR.
+- As integrações novas exigem Cobre Server 1.16.0. Para transferência da biblioteca do celular e controle da TV pelo celular, use Cobre Mobile 0.80.0.
+
 ## 0.41.0-rc.1 — Navegação e biblioteca da TV
 
 - A fila abre na faixa atual e mostra o que vem a seguir na ordem real da reprodução. Use as opções da faixa para mover ou remover.

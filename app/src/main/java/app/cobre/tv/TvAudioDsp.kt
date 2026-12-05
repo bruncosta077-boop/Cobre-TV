@@ -23,6 +23,8 @@ internal data class TvAudioDspConfig(
     val frequenciesHz: List<Float> = defaultFrequencies(),
     val qValues: List<Float> = List(BAND_CAPACITY) { 1f },
     val crossfeedLevel: Int = 0,
+    val replayGainMode: TvReplayGainMode = TvReplayGainMode.Off,
+    val audioMetersEnabled: Boolean = false,
 ) {
     val processingEnabled: Boolean get() = equalizerEnabled || crossfeedLevel > 0
 
@@ -39,6 +41,7 @@ internal data class TvAudioDspConfig(
         val active = buildList {
             if (equalizerEnabled) add("EQ $bandCount bandas")
             if (crossfeedLevel > 0) add("Crossfeed ${if (crossfeedLevel == 1) "leve" else "médio"}")
+            if (replayGainMode != TvReplayGainMode.Off) add("ReplayGain ${replayGainMode.label.lowercase()}")
         }.ifEmpty { listOf("DSP desligado") }
         return (active + "Gapless automático").joinToString(" · ")
     }
@@ -50,6 +53,8 @@ internal data class TvAudioDspConfig(
         .put("frequenciesHz", JSONArray(frequenciesHz.map(Float::toDouble)))
         .put("qValues", JSONArray(qValues.map(Float::toDouble)))
         .put("crossfeedLevel", crossfeedLevel)
+        .put("replayGainMode", replayGainMode.name)
+        .put("audioMetersEnabled", audioMetersEnabled)
 
     fun save(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
@@ -89,6 +94,8 @@ internal data class TvAudioDspConfig(
                 frequenciesHz = readArray("frequenciesHz", defaults, 20f..20_000f),
                 qValues = readArray("qValues", List(BAND_CAPACITY) { 1f }, 0.35f..4f),
                 crossfeedLevel = json.optInt("crossfeedLevel", 0).coerceIn(0, 2),
+                replayGainMode = TvReplayGainMode.entries.firstOrNull { it.name == json.optString("replayGainMode") } ?: TvReplayGainMode.Off,
+                audioMetersEnabled = json.optBoolean("audioMetersEnabled"),
             )
         }
 

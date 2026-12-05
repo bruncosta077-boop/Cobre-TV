@@ -591,6 +591,8 @@ internal fun TvReplayScreen(
     summary: TvReplaySummary,
     year: Int,
     onYearChange: (Int) -> Unit,
+    accountHistory: Boolean,
+    onToggleHistory: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -600,7 +602,11 @@ internal fun TvReplayScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Cobre Replay", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("Seu ano em música · dados guardados somente nesta TV", color = Muted, fontSize = 13.sp)
+                Text(if (accountHistory) "Dispositivos da Conta Cobre" else "Histórico desta TV", color = Muted, fontSize = 13.sp)
+            }
+            if (onToggleHistory != null) {
+                TvButton(if (accountHistory) "Só nesta TV" else "Ver Conta Cobre", onToggleHistory, icon = TvIcon.Replay, compact = true)
+                Spacer(Modifier.width(10.dp))
             }
             TvButton("‹  Ano anterior", onClick = { onYearChange(year - 1) }, enabled = year > 2020)
             Spacer(Modifier.width(10.dp))
@@ -614,14 +620,13 @@ internal fun TvReplayScreen(
                     TvIconView(TvIcon.Replay, Copper2, 32.dp)
                     Text("Seu Replay começa agora", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text("As faixas ouvidas por pelo menos 30 segundos aparecem aqui.", color = Muted, fontSize = 13.sp)
-                    Text("O Cobre não importa histórico anterior a esta versão.", color = Muted, fontSize = 12.sp)
+                    if (accountHistory) Text("Histórico da conta a partir da ativação.", color = Muted, fontSize = 12.sp)
                 }
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ReplayStat("REPRODUÇÕES", summary.plays.toString(), Modifier.weight(1f))
                 ReplayStat("TEMPO OUVINDO", replayDuration(summary.listeningMinutes), Modifier.weight(1f))
-                ReplayStat("ARTISTAS", summary.artists.size.toString(), Modifier.weight(1f))
             }
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 ReplayRanking("Artistas mais ouvidos", summary.artists, Modifier.weight(1f))
@@ -1093,6 +1098,10 @@ internal fun TvNowPlayingScreen(
     onToggleLyrics: () -> Unit,
     vinyl: Boolean,
     onToggleVinyl: () -> Unit,
+    cinema: Boolean,
+    onToggleCinema: () -> Unit,
+    meter: TvMeter,
+    onCycleMeter: (() -> Unit)?,
     onBack: () -> Unit,
     onQueue: () -> Unit,
     jamOrder: Boolean,
@@ -1109,13 +1118,14 @@ internal fun TvNowPlayingScreen(
     onSleepTimer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val showLyrics = lyricsEnabled && lyrics != null && lyricsShown
+    val cinemaLyrics = cinema && lyricsEnabled && lyrics != null
+    val showLyrics = !cinema && meter == TvMeter.Off && lyricsEnabled && lyrics != null && lyricsShown
     val playFocus = remember { FocusRequester() }
     RequestFocusOnShow(playFocus)
     val image = remember(cover) { cover?.asImageBitmap() }
     val coverShape = RoundedCornerShape(22.dp)
 
-    val playerBackground = tvBackdrop(LocalTvBackground.current, accent)
+    val playerBackground = tvBackdrop(if (cinema) "album" else LocalTvBackground.current, accent)
     Box(modifier.fillMaxSize().background(playerBackground)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 22.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1135,14 +1145,30 @@ internal fun TvNowPlayingScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 TvIconButton(TvIcon.Playlist, if (jamOrder) "Abrir Cobre Jam" else "Abrir fila de reprodução", onQueue, size = 40.dp, iconSize = 20.dp)
-                if (lyricsEnabled && lyrics != null) {
+                if (cinema || lyricsEnabled && lyrics != null) {
+                    Spacer(Modifier.width(8.dp))
+                    TvIconButton(TvIcon.Cinema, if (cinema) "Sair do modo cinema" else "Letra em tela cheia",
+                        onToggleCinema, size = 40.dp, iconSize = 20.dp, active = cinema)
+                }
+                if (!cinema && meter == TvMeter.Off && lyricsEnabled && lyrics != null) {
                     Spacer(Modifier.width(8.dp))
                     TvIconButton(TvIcon.Lyrics, if (showLyrics) "Ocultar letra" else "Mostrar letra",
                         onToggleLyrics, size = 40.dp, iconSize = 20.dp, active = showLyrics)
                 }
-                Spacer(Modifier.width(8.dp))
-                TvIconButton(TvIcon.Vinyl, if (vinyl) "Mostrar capa" else "Mostrar vinil",
-                    onToggleVinyl, size = 40.dp, iconSize = 20.dp, active = vinyl)
+                if (!cinemaLyrics && meter == TvMeter.Off) {
+                    Spacer(Modifier.width(8.dp))
+                    TvIconButton(TvIcon.Vinyl, if (vinyl) "Mostrar capa" else "Mostrar vinil",
+                        onToggleVinyl, size = 40.dp, iconSize = 20.dp, active = vinyl)
+                }
+                if (!cinema && onCycleMeter != null) {
+                    Spacer(Modifier.width(8.dp))
+                    val action = when (meter) {
+                        TvMeter.Off -> "Mostrar VU"
+                        TvMeter.Vu -> "Mostrar espectro"
+                        TvMeter.Spectrum -> "Voltar à capa"
+                    }
+                    TvIconButton(TvIcon.Replay, action, onCycleMeter, size = 40.dp, iconSize = 20.dp, active = meter != TvMeter.Off)
+                }
                 Spacer(Modifier.width(8.dp))
                 TvIconButton(TvIcon.SignalPath, "Checador de áudio e caminho do sinal", onAudioCheck, size = 40.dp, iconSize = 20.dp)
                 if (artist.isNotBlank()) {
@@ -1150,10 +1176,17 @@ internal fun TvNowPlayingScreen(
                     TvIconButton(TvIcon.Artists, "Sobre a banda", onArtist, size = 40.dp, iconSize = 20.dp)
                 }
             }
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (cinemaLyrics) {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 52.dp, vertical = 12.dp)) {
+                    Text(title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(artist, color = Muted, fontSize = 13.sp, maxLines = 1)
+                    TvLyricsPanel(lyrics, false, positionMs, Modifier.padding(top = 20.dp).weight(1f).fillMaxWidth(), cinema = true)
+                }
+            } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(if (showLyrics) .8f else 1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     val coverSize = Modifier.sizeIn(maxWidth = if (showLyrics) 330.dp else 390.dp, maxHeight = if (showLyrics) 330.dp else 390.dp).aspectRatio(1f)
-                    if (vinyl) TvVinylRecord(cover, playing, coverSize)
+                    if (meter != TvMeter.Off && !cinema) TvAudioMeter(meter, playing, Modifier.fillMaxSize().padding(16.dp))
+                    else if (vinyl) TvVinylRecord(cover, playing, coverSize)
                     else Box(coverSize.clip(coverShape).background(Panel).border(1.dp, Hairline, coverShape), contentAlignment = Alignment.Center) {
                         if (image != null) Image(image, "Capa de $album", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         else CobreBrandIcon(60.dp, monochrome = true)
@@ -1315,7 +1348,7 @@ internal fun TvQueueScreen(
 
 
 @Composable
-internal fun TvLyricsPanel(lyrics: TvLyrics?, loading: Boolean, positionMs: () -> Long, modifier: Modifier = Modifier) {
+internal fun TvLyricsPanel(lyrics: TvLyrics?, loading: Boolean, positionMs: () -> Long, modifier: Modifier = Modifier, cinema: Boolean = false) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val active = lyrics?.takeIf { it.synchronized }?.activeLine(positionMs()) ?: -1
@@ -1345,8 +1378,8 @@ internal fun TvLyricsPanel(lyrics: TvLyrics?, loading: Boolean, positionMs: () -
                     Text(
                         lyrics.lines[index].text.ifBlank { "♪" },
                         color = if (!synced) TextPrimary.copy(alpha = .85f) else if (on) LocalTvLyricsAccent.current else Muted.copy(alpha = .55f),
-                        fontSize = if (synced) 24.sp else 18.sp,
-                        lineHeight = if (synced) 30.sp else 24.sp,
+                        fontSize = if (cinema) 34.sp else if (synced) 24.sp else 18.sp,
+                        lineHeight = if (cinema) 44.sp else if (synced) 30.sp else 24.sp,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
                     )
                 }

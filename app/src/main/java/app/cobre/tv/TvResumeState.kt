@@ -21,6 +21,8 @@ internal data class TvResumeState(
     val shuffle: Boolean,
     val repeatMode: Int,
     val libraryScope: String? = null,
+    val libraryScopes: List<String> = emptyList(),
+    val phoneKeys: List<String?> = emptyList(),
 )
 
 internal object TvResumeCodec {
@@ -34,18 +36,26 @@ internal object TvResumeCodec {
         shuffle: Boolean,
         repeatMode: Int,
         libraryScope: String? = null,
+        currentIndex: Int = queueIds.indexOf(currentId),
+        libraryScopes: List<String> = emptyList(),
+        phoneKeys: List<String?> = emptyList(),
     ): TvResumeState? {
         if (queueIds.isEmpty() || currentId == null) return null
-        val currentIndex = queueIds.indexOf(currentId)
-        if (currentIndex < 0) return null
+        if (queueIds.getOrNull(currentIndex) != currentId) return null
+        if (libraryScopes.isNotEmpty() && libraryScopes.size != queueIds.size) return null
+        if (phoneKeys.isNotEmpty() && (libraryScopes.isEmpty() || phoneKeys.size != queueIds.size)) return null
         val start = if (queueIds.size <= MAX_QUEUE) 0 else (currentIndex - MAX_QUEUE / 4).coerceIn(0, queueIds.size - MAX_QUEUE)
-        val window = queueIds.subList(start, minOf(queueIds.size, start + MAX_QUEUE))
-        return TvResumeState(window, currentIndex - start, positionMs.coerceAtLeast(0L), shuffle, repeatMode, libraryScope)
+        val end = minOf(queueIds.size, start + MAX_QUEUE)
+        return TvResumeState(queueIds.subList(start, end), currentIndex - start, positionMs.coerceAtLeast(0L),
+            shuffle, repeatMode, libraryScope, libraryScopes.takeIf { it.isNotEmpty() }?.subList(start, end).orEmpty(),
+            phoneKeys.takeIf { it.isNotEmpty() }?.subList(start, end).orEmpty())
     }
 
     fun encode(state: TvResumeState): String = JSONObject()
-        .put("v", if (state.libraryScope == null) 1 else 2)
+        .put("v", if (state.libraryScopes.isNotEmpty()) 3 else if (state.libraryScope == null) 1 else 2)
         .put("libraryScope", state.libraryScope)
+        .put("libraryScopes", state.libraryScopes.takeIf { it.isNotEmpty() }?.let(::JSONArray))
+        .put("phoneKeys", state.phoneKeys.takeIf { it.any { key -> key != null } }?.let(::JSONArray))
         .put("ids", JSONArray(state.trackIds))
         .put("index", state.index)
         .put("positionMs", state.positionMs)
@@ -58,12 +68,24 @@ internal object TvResumeCodec {
         return runCatching {
             val root = JSONObject(json)
             val version = root.optInt("v")
-            if (version !in 1..2) return null
-            val scope = root.optString("libraryScope", "").takeIf { version == 2 && it.matches(Regex("[a-f0-9]{64}")) }
-            if (version == 2 && scope == null) return null
+            if (version !in 1..3) return null
+            val validScope = Regex("[a-f0-9]{64}")
+            val scope = root.optString("libraryScope", "").takeIf { version >= 2 && it.matches(validScope) }
+            if (version >= 2 && scope == null) return null
             val array = root.getJSONArray("ids")
             val ids = buildList { for (i in 0 until minOf(array.length(), MAX_QUEUE)) add(array.getInt(i)) }
             if (ids.isEmpty()) return null
+            val scopes = if (version == 3) {
+                val sources = root.getJSONArray("libraryScopes")
+                if (sources.length() != ids.size) return null
+                ids.indices.map { sources.getString(it).also { value -> require(value.matches(validScope)) } }
+            } else emptyList()
+            val keys = root.optJSONArray("phoneKeys")?.let { values ->
+                if (version != 3 || values.length() != ids.size) return null
+                ids.indices.map { slot ->
+                    if (values.isNull(slot)) null else values.getString(slot).also { require(ids[slot] < 0 && it.matches(validScope)) }
+                }
+            }.orEmpty()
             TvResumeState(
                 trackIds = ids,
                 index = root.optInt("index").coerceIn(0, ids.size - 1),
@@ -71,6 +93,8 @@ internal object TvResumeCodec {
                 shuffle = root.optBoolean("shuffle"),
                 repeatMode = root.optInt("repeat").coerceIn(0, 2),
                 libraryScope = scope,
+                libraryScopes = scopes,
+                phoneKeys = keys,
             )
         }.getOrNull()
     }
