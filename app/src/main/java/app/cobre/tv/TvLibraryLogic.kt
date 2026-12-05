@@ -91,7 +91,7 @@ internal data class TvPlaybackCopies(
 )
 
 internal fun mergeTvCatalogs(computer: List<DesktopAlbum>, phone: List<DesktopAlbum>): TvCatalogMerge {
-    if (computer.isEmpty() || phone.isEmpty()) return TvCatalogMerge(computer + phone, emptyMap())
+    if (computer.isEmpty() || phone.isEmpty()) return TvCatalogMerge(computer.ifEmpty { phone }, emptyMap())
     data class Song(val disc: Int, val number: Int, val title: String, val artist: String, val album: String,
         val albumArtist: String, val year: Int, val seconds: Long)
     fun normalized(value: String) = value.trim().lowercase()
@@ -116,5 +116,6 @@ internal fun mergeTvCatalogs(computer: List<DesktopAlbum>, phone: List<DesktopAl
         }
     }
     val duplicates = pairs.values.mapTo(hashSetOf(), DesktopAlbum::id)
-    return TvCatalogMerge(computer + phone.filterNot { it.id in duplicates }, pairs)
+    val extra = phone.filterNot { it.id in duplicates }
+    return TvCatalogMerge(if (extra.isEmpty()) computer else computer + extra, pairs)
 }

@@ -3,6 +3,8 @@ package app.cobre.tv
 import android.os.Bundle
 import android.os.SystemClock
 import android.content.ComponentName
+import android.view.Window
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
@@ -102,7 +104,7 @@ class MainActivity : ComponentActivity() {
             }
             runCatching { future.get() }.onSuccess { controller ->
                 setContent {
-                    CobreTvApp(controller)
+                    CobreTvApp(controller, window)
                 }
             }.onFailure {
                 setContent {
@@ -216,7 +218,7 @@ private fun CobreTvTheme(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @UnstableApi
 @Composable
-fun CobreTvApp(player: Player) {
+fun CobreTvApp(player: Player, window: Window) {
     val context = LocalContext.current
     val appearance = remember { context.getSharedPreferences("cobre-tv-appearance", android.content.Context.MODE_PRIVATE) }
     val settings = remember { context.getSharedPreferences("cobre-tv-settings", android.content.Context.MODE_PRIVATE) }
@@ -238,6 +240,7 @@ fun CobreTvApp(player: Player) {
         CompositionLocalProvider(LocalTvBackground provides backgroundMode, LocalTvLyricsAccent provides lyricAccent) {
         CobreTvContent(
             player,
+            window,
             backgroundMode = backgroundMode,
             accentMode = accentMode,
             onBackground = { value -> backgroundMode = value; settings.edit().putString("background-mode", value).apply() },
@@ -264,6 +267,7 @@ fun CobreTvApp(player: Player) {
 @UnstableApi
 private fun CobreTvContent(
     player: Player,
+    window: Window,
     backgroundMode: String,
     accentMode: String,
     onBackground: (String) -> Unit,
@@ -323,7 +327,8 @@ private fun CobreTvContent(
         value = Triple(desktopAlbums, phoneAlbums, withContext(Dispatchers.Default) { mergeTvCatalogs(desktopAlbums, phoneAlbums) })
     }
     val mergedCatalog = merged?.takeIf { it.first === desktopAlbums && it.second === phoneAlbums }?.third
-    val albums = mergedCatalog?.albums ?: desktopAlbums.ifEmpty { phoneAlbums }
+    val visibleCatalog = mergedCatalog?.albums ?: desktopAlbums.ifEmpty { phoneAlbums }
+    val albums = remember(visibleCatalog) { visibleCatalog }
     val libraryOrigin = desktopAddress.ifBlank { phoneCatalog?.origin.orEmpty() }
     var favoriteAlbumIds by remember { mutableStateOf(favoritesPrefs.getStringSet("albums", emptySet())?.toSet().orEmpty()) }
     var activeGrantToken by remember { mutableStateOf(idRepository.desktopGrantToken.orEmpty()) }
@@ -378,11 +383,10 @@ private fun CobreTvContent(
     var ambientEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("ambient-enabled", true)) }
     var ambientDelayMinutes by remember { mutableIntStateOf(settingsPrefs.getInt("ambient-delay-minutes", 5)) }
     var keepScreenAwake by remember { mutableStateOf(settingsPrefs.getBoolean("keep-screen-awake", false)) }
-    val activityView = androidx.compose.ui.platform.LocalView.current
-    DisposableEffect(activityView, keepScreenAwake) {
-        val before = activityView.keepScreenOn
-        if (keepScreenAwake) activityView.keepScreenOn = true
-        onDispose { if (keepScreenAwake) activityView.keepScreenOn = before }
+    DisposableEffect(window, keepScreenAwake) {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        window.setFlags(if (keepScreenAwake) flag else 0, flag)
+        onDispose { if (keepScreenAwake) window.clearFlags(flag) }
     }
     var showAmbient by remember { mutableStateOf(false) }
     val vinylTurn by CobrePlaybackService.vinylTurn.collectAsState()

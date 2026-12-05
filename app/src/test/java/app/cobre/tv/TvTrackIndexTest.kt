@@ -61,6 +61,8 @@ class TvTrackIndexTest {
     @Test fun reopeningTheLibraryReusesTheLastBrowseWithoutResorting() {
         val cache = TvBrowseCache()
         val first = cache.load(albums, "song 10", AlbumSort.Artist, "Todos")
+        assertSame(albums, mergeTvCatalogs(emptyList(), albums).albums)
+        assertSame(albums, mergeTvCatalogs(albums, emptyList()).albums)
         assertEquals(listOf("Record"), first.result.albums.map(DesktopAlbum::title))
         assertSame(first, cache.cached(albums, "song 10", AlbumSort.Artist, "Todos"))
         assertSame(first.index, cache.load(albums, "", AlbumSort.Title, "Todos").index)
