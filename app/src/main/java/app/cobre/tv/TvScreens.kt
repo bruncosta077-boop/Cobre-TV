@@ -1,6 +1,8 @@
 package app.cobre.tv
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -202,10 +204,12 @@ internal fun TvCover(
     val revision = revisions?.takeIf { it.first == revisionOrigin(address) }?.second?.get(trackId)
     key(address, trackId, size, revision) {
         val cached = remember { repository.peekCover(origin, trackId, size) }
+        val preview = remember { if (thumbnail) null else repository.peekCover(origin, trackId, CoverSize.Thumb) }
         val bitmap by produceState(cached, token, repository) {
             if (value == null) value = repository.loadCover(origin, trackId, token, size)
         }
-        val image = remember(bitmap) { bitmap?.asImageBitmap() }
+        val visibleBitmap = bitmap ?: preview
+        val image = remember(visibleBitmap) { visibleBitmap?.asImageBitmap() }
         Box(modifier.clip(shape).background(PanelHi), contentAlignment = Alignment.Center) {
             if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Text(fallback.take(1).uppercase(), color = Muted, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -258,6 +262,7 @@ private fun CoverGridItem(
 @Composable
 internal fun TvAlbumsScreen(
     albums: List<DesktopAlbum>,
+    browseCache: TvBrowseCache,
     origin: String,
     token: String,
     repository: DesktopLibraryRepository,
@@ -300,10 +305,6 @@ internal fun TvAlbumsScreen(
     }
     var sort by rememberSaveable { mutableStateOf(AlbumSort.Artist) }
     var genreFilter by rememberSaveable { mutableStateOf("Todos") }
-    val catalog by produceState<TvBrowseIndex?>(null, albums) {
-        value = withContext(Dispatchers.Default) { TvBrowseIndex(albums) }
-    }
-    val genres = catalog?.genres ?: listOf("Todos")
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(searchOpen) {
         if (searchOpen) {
@@ -311,12 +312,14 @@ internal fun TvAlbumsScreen(
             runCatching { searchFocus.requestFocus() }
         }
     }
-    val result by produceState<Pair<TvBrowseIndex, TvBrowseResult>?>(null, albums, catalog, query, sort, genreFilter) {
-        val index = catalog?.takeIf { it.source === albums } ?: return@produceState
-        if (query.isNotBlank()) delay(100)
-        value = index to withContext(Dispatchers.Default) { index.find(query, sort, genreFilter) }
+    val cached = browseCache.cached(albums, query, sort, genreFilter)
+    val built by produceState(cached, albums, query, sort, genreFilter) {
+        if (cached == null && query.isNotBlank()) delay(100)
+        value = cached ?: withContext(Dispatchers.Default) { browseCache.load(albums, query, sort, genreFilter) }
     }
-    val matches = result?.takeIf { it.first.source === albums }?.second
+    val view = built?.takeIf { it.index.source === albums }
+    val genres = view?.index?.genres ?: listOf("Todos")
+    val matches = view?.result
     val visibleAlbums = matches?.albums ?: albums
     val visibleTracks = remember(visibleAlbums) { visibleAlbums.sumOf { it.tracks.size } }
     val decadeGroups = matches?.decades.orEmpty()
@@ -407,7 +410,7 @@ internal fun TvAlbumsScreen(
                     color = Muted, fontSize = 16.sp,
                 )
             }
-        } else if (albumLayout == TvAlbumLayout.Records && (matches == null || catalog?.source !== albums)) {
+        } else if (albumLayout == TvAlbumLayout.Records && matches == null) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text("Organizando álbuns…", color = Muted, fontSize = 14.sp)
             }
@@ -822,6 +825,7 @@ internal fun TvAlbumDetailScreen(
     origin: String,
     token: String,
     repository: DesktopLibraryRepository,
+    recordSleeve: Boolean = false,
     currentTrackId: Int?,
     busy: Boolean,
     onPlayAll: () -> Unit,
@@ -843,10 +847,7 @@ internal fun TvAlbumDetailScreen(
     val totalSeconds = remember(album.tracks) { album.tracks.sumOf { it.durationSeconds } }
     Row(modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Column(Modifier.width(220.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            TvCover(
-                album.coverTrackId, album.title, origin, token, repository, RoundedCornerShape(20.dp),
-                Modifier.size(150.dp).border(1.dp, Hairline, RoundedCornerShape(18.dp)),
-            )
+            TvAlbumSleeve(album, origin, token, repository, recordSleeve)
             Spacer(Modifier.height(2.dp))
             Text(album.title, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(album.artist, color = Copper2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -898,6 +899,31 @@ internal fun TvAlbumDetailScreen(
             TvButton("Computador", { sourceMenu = false; onPlayAll() }, icon = TvIcon.Computer, focusRequester = first)
             TvButton("Celular", { sourceMenu = false; onPlayPhone() }, icon = TvIcon.Play)
         }
+    }
+}
+
+@Composable
+private fun TvAlbumSleeve(
+    album: DesktopAlbum,
+    origin: String,
+    token: String,
+    repository: DesktopLibraryRepository,
+    recordSleeve: Boolean,
+) {
+    val shape = RoundedCornerShape(if (recordSleeve) 10.dp else 20.dp)
+    Box(Modifier.size(width = if (recordSleeve) 210.dp else 150.dp, height = 150.dp)) {
+        if (recordSleeve) {
+            val motion = tvMotionEnabled()
+            val progress = remember(album.id, motion) { Animatable(if (motion) 0f else 1f) }
+            LaunchedEffect(progress) {
+                if (motion) progress.animateTo(1f, tween(330, easing = FastOutSlowInEasing))
+            }
+            TvSleeveDisc(Modifier.align(Alignment.CenterStart).size(142.dp).graphicsLayer {
+                translationX = 5.dp.toPx() + 58.dp.toPx() * progress.value
+            })
+        }
+        TvCover(album.coverTrackId, album.title, origin, token, repository, shape,
+            Modifier.size(150.dp).border(1.dp, Hairline, shape))
     }
 }
 

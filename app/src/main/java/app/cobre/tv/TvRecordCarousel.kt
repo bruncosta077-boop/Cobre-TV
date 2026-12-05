@@ -107,7 +107,6 @@ internal fun TvRecordCarousel(
         }
     }
     LaunchedEffect(albums, pager, origin, token, repository) {
-        if (token.isBlank() && !origin.startsWith("$TV_PHONE_SCHEME://")) return@LaunchedEffect
         snapshotFlow { if (pager.isScrollInProgress) null else pager.settledPage }.collectLatest { target ->
             if (target == null) return@collectLatest
             delay(160)
@@ -201,15 +200,7 @@ internal fun TvRecordCarousel(
                             }
                         },
                     ) {
-                        Canvas(Modifier.align(Alignment.CenterEnd).padding(end = 3.dp).size(height * .90f)) {
-                            val radius = size.minDimension / 2
-                            drawCircle(Color(0xFF161412), radius)
-                            for (groove in 1..9) {
-                                drawCircle(Color(0xFF37302B), radius * (.44f + groove * .057f), style = Stroke(.65.dp.toPx()))
-                            }
-                            drawCircle(Color(0xFF98603E), radius * .27f)
-                            drawCircle(Color(0xFF161412), radius * .034f)
-                        }
+                        TvSleeveDisc(Modifier.align(Alignment.CenterEnd).padding(end = 3.dp).size(height * .90f))
                         TvCover(
                             album.coverTrackId, album.title, origin, token, repository, shape,
                             Modifier.align(Alignment.CenterStart).padding(start = 2.dp).size(height)
@@ -224,5 +215,18 @@ internal fun TvRecordCarousel(
                     modifier = Modifier.padding(top = 3.dp, bottom = 12.dp))
             }
         }
+    }
+}
+
+@Composable
+internal fun TvSleeveDisc(modifier: Modifier) {
+    Canvas(modifier) {
+        val radius = size.minDimension / 2
+        drawCircle(Color(0xFF171513), radius)
+        for (groove in 1..9) {
+            drawCircle(Color(0xFF3E3833), radius * (.43f + groove * .06f), style = Stroke(.65.dp.toPx()))
+        }
+        drawCircle(Color(0xFF98603E), radius * .27f)
+        drawCircle(Color(0xFF171513), radius * .035f)
     }
 }

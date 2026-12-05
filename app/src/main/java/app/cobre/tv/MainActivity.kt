@@ -377,6 +377,13 @@ private fun CobreTvContent(
     var showQueue by remember { mutableStateOf(false) }
     var ambientEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("ambient-enabled", true)) }
     var ambientDelayMinutes by remember { mutableIntStateOf(settingsPrefs.getInt("ambient-delay-minutes", 5)) }
+    var keepScreenAwake by remember { mutableStateOf(settingsPrefs.getBoolean("keep-screen-awake", false)) }
+    val activityView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(activityView, keepScreenAwake) {
+        val before = activityView.keepScreenOn
+        if (keepScreenAwake) activityView.keepScreenOn = true
+        onDispose { if (keepScreenAwake) activityView.keepScreenOn = before }
+    }
     var showAmbient by remember { mutableStateOf(false) }
     val vinylTurn by CobrePlaybackService.vinylTurn.collectAsState()
     LaunchedEffect(vinylTurn) {
@@ -451,6 +458,9 @@ private fun CobreTvContent(
     val albumGridState = rememberLazyGridState()
     val favoritesGridState = rememberLazyGridState()
     val browseState = rememberSaveableStateHolder()
+    val albumBrowse = remember(albums) { TvBrowseCache() }
+    val discoverBrowse = remember(albums) { TvBrowseCache() }
+    val favoritesBrowse = remember(albums) { TvBrowseCache() }
     val artistGridState = rememberLazyGridState()
     val discoverGridState = rememberLazyGridState()
     var sleepMinutes by remember { mutableIntStateOf(0) }
@@ -493,6 +503,7 @@ private fun CobreTvContent(
                 .put("playerVinyl", playerVinyl)
                 .put("ambientEnabled", ambientEnabled)
                 .put("ambientDelayMinutes", ambientDelayMinutes)
+                .put("keepScreenAwake", keepScreenAwake)
                 .put("shuffle", modesBeforeJam?.first ?: shuffleEnabled)
                 .put("repeatMode", modesBeforeJam?.second ?: repeatMode)
                 .put("audioDsp", audioDspConfig.toJson())
@@ -540,6 +551,7 @@ private fun CobreTvContent(
                 showPlayerLyrics = backup.optBoolean("playerLyrics", showPlayerLyrics)
                 playerVinyl = backup.optBoolean("playerVinyl", playerVinyl)
                 ambientEnabled = backup.optBoolean("ambientEnabled", true)
+                keepScreenAwake = backup.optBoolean("keepScreenAwake", keepScreenAwake)
                 ambientDelayMinutes = backup.optInt("ambientDelayMinutes", 5).let { if (it in listOf(2, 5, 10)) it else 5 }
                 shuffleEnabled = backup.optBoolean("shuffle", false)
                 repeatMode = backup.optInt("repeatMode", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ONE)
@@ -560,6 +572,7 @@ private fun CobreTvContent(
                     .putBoolean("player-vinyl", playerVinyl)
                     .putBoolean("ambient-enabled", ambientEnabled)
                     .putInt("ambient-delay-minutes", ambientDelayMinutes)
+                    .putBoolean("keep-screen-awake", keepScreenAwake)
                     .putBoolean("shuffle", shuffleEnabled)
                     .putInt("repeat-mode", repeatMode)
                     .apply()
@@ -1144,10 +1157,14 @@ private fun CobreTvContent(
         // Sem prepare() aqui: nada é baixado até o usuário apertar tocar.
     }
 
-    LaunchedEffect(ambientEnabled, ambientDelayMinutes, playing, busy) {
+    LaunchedEffect(ambientEnabled, ambientDelayMinutes, keepScreenAwake, playing, busy) {
+        if (!ambientEnabled || keepScreenAwake) {
+            showAmbient = false
+            return@LaunchedEffect
+        }
         while (isActive) {
             delay(1_000L)
-            if (ambientEnabled && playing && !busy && !showConnectionsDialog && !showAudioChecker && !showQueue && !showJam &&
+            if (playing && !busy && !showConnectionsDialog && !showAudioChecker && !showQueue && !showJam &&
                 updateState.notes == null && updateState.notice == null && pairingChallenge == null &&
                 SystemClock.elapsedRealtime() - lastInteractionAtMs >= ambientDelayMinutes * 60_000L) {
                 showAmbient = true
@@ -1218,6 +1235,9 @@ private fun CobreTvContent(
         }
     }
     val dailyAlbum = remember(albums, todayEpochDay) { albumOfTheDay(albums, todayEpochDay) }
+    val discoverAlbums by remember(albums, todayEpochDay) {
+        androidx.compose.runtime.derivedStateOf { albums.shuffled(kotlin.random.Random(todayEpochDay)).take(18) }
+    }
     val openAlbum = viewingAlbum
     val openArtist = viewingArtist
     val statusMessage = when {
@@ -1407,7 +1427,9 @@ private fun CobreTvContent(
                         jamOpen = room != null,
                     )
                     val destination = openArtist ?: openAlbum?.id ?: section
-                    Box(Modifier.weight(1f).fillMaxHeight().tvPanelMotion(destination)) {
+                    val panelMotion = if (openAlbum != null && albumLayout == TvAlbumLayout.Records) Modifier
+                        else Modifier.tvPanelMotion(destination)
+                    Box(Modifier.weight(1f).fillMaxHeight().then(panelMotion)) {
                         when {
                             section == TvSection.Collection && !showNowPlaying -> if (shared == null) {
                                 TvEmptyLibrary("Conecte a TV à biblioteca do Desktop para usar a coleção.", false, busy,
@@ -1479,6 +1501,7 @@ private fun CobreTvContent(
                                 origin = libraryOrigin,
                                 token = coverGrantToken,
                                 repository = desktopRepository,
+                                recordSleeve = albumLayout == TvAlbumLayout.Records,
                                 currentTrackId = currentTrack?.id,
                                 busy = busy,
                                 onPlayAll = { setShuffle(false); playAlbum(openAlbum) },
@@ -1503,7 +1526,8 @@ private fun CobreTvContent(
                                 onOpen = { entry -> lastOpenedArtist = entry.name; viewingArtist = entry.name },
                             )
                             section == TvSection.Discover -> browseState.SaveableStateProvider("discover") { TvAlbumsScreen(
-                                albums = remember(albums, todayEpochDay) { albums.shuffled(kotlin.random.Random(todayEpochDay)).take(18) },
+                                albums = discoverAlbums,
+                                browseCache = discoverBrowse,
                                 origin = libraryOrigin, token = coverGrantToken, repository = desktopRepository,
                                 gridState = discoverGridState, restoreAlbumId = lastOpenedAlbumId,
                                 onFocusRestored = { lastOpenedAlbumId = null },
@@ -1519,6 +1543,7 @@ private fun CobreTvContent(
                             ) }
                             section == TvSection.Favorites -> browseState.SaveableStateProvider("favorites") { TvAlbumsScreen(
                                 albums = favoriteAlbums,
+                                browseCache = favoritesBrowse,
                                 origin = libraryOrigin,
                                 token = coverGrantToken,
                                 repository = desktopRepository,
@@ -1541,6 +1566,7 @@ private fun CobreTvContent(
                             ) }
                             else -> browseState.SaveableStateProvider("albums") { TvAlbumsScreen(
                                 albums = albums,
+                                browseCache = albumBrowse,
                                 origin = libraryOrigin,
                                 token = coverGrantToken,
                                 repository = desktopRepository,
@@ -1734,14 +1760,20 @@ private fun CobreTvContent(
                                 }
                             }
                             ConnectionSection("", "Modo ambiente", icon = TvIcon.Vinyl) {
-                                Text("Move a capa devagar durante pausas na interação. Qualquer botão retorna ao app.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TvButton(if (keepScreenAwake) "Manter tela ligada · ativo" else "Manter tela ligada", onClick = {
+                                    keepScreenAwake = !keepScreenAwake
+                                    settingsPrefs.edit().putBoolean("keep-screen-awake", keepScreenAwake).apply()
+                                }, icon = TvIcon.Cinema, compact = true, active = keepScreenAwake)
+                                Text(if (keepScreenAwake) "Mantém esta tela visível enquanto o Cobre estiver aberto."
+                                    else "Move a capa durante períodos de inatividade. Qualquer botão retorna ao app.",
+                                    color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                if (!keepScreenAwake) Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                                     TvButton(if (ambientEnabled) "Ativado" else "Desativado", onClick = {
                                         ambientEnabled = !ambientEnabled
                                         settingsPrefs.edit().putBoolean("ambient-enabled", ambientEnabled).apply()
                                     }, compact = true, active = ambientEnabled)
-                                    Text("Iniciar após", color = Muted, fontSize = 10.sp)
-                                    listOf(2, 5, 10).forEach { minutes ->
+                                    if (ambientEnabled) Text("Iniciar após", color = Muted, fontSize = 10.sp)
+                                    if (ambientEnabled) listOf(2, 5, 10).forEach { minutes ->
                                         TvButton("${minutes} min", onClick = {
                                             ambientDelayMinutes = minutes
                                             settingsPrefs.edit().putInt("ambient-delay-minutes", minutes).apply()
@@ -2028,7 +2060,7 @@ private fun CobreTvContent(
                                 TvUpdateControls(updateState)
                             }
                             ConnectionSection("", "Cobre TV", icon = TvIcon.Info) {
-                                Text("Cache local: capas até 512 MB; catálogo até 96 MB por conta e computador. Os dados salvos expiram em 60 dias.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                Text("Cache em disco · até 2 GB de capas, conforme o espaço livre, e até 160 MB para os catálogos do Desktop.", color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
                             }
                             ConnectionSection("", "Sobre o projeto", icon = TvIcon.Artists) {
                                 Text("Cobre TV é um projeto de Bruno C S Moraes, com contribuições de dilucas00. O app conecta a TV à biblioteca e ao áudio do Cobre Desktop.", color = TextPrimary)

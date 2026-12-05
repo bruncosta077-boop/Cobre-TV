@@ -42,3 +42,25 @@ internal class TvBrowseIndex(val source: List<DesktopAlbum>) {
 }
 
 internal data class TvBrowseResult(val albums: List<DesktopAlbum>, val decades: Map<String, List<DesktopAlbum>>)
+
+internal class TvBrowseCache {
+    internal data class View(
+        val index: TvBrowseIndex,
+        val query: String,
+        val sort: AlbumSort,
+        val genre: String,
+        val result: TvBrowseResult,
+    )
+
+    @Volatile private var last: View? = null
+
+    fun cached(albums: List<DesktopAlbum>, query: String, sort: AlbumSort, genre: String): View? =
+        last?.takeIf { it.index.source === albums && it.query == query && it.sort == sort && it.genre == genre }
+
+    @Synchronized
+    fun load(albums: List<DesktopAlbum>, query: String, sort: AlbumSort, genre: String): View {
+        cached(albums, query, sort, genre)?.let { return it }
+        val index = last?.index?.takeIf { it.source === albums } ?: TvBrowseIndex(albums)
+        return View(index, query, sort, genre, index.find(query, sort, genre)).also { last = it }
+    }
+}

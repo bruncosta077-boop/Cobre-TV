@@ -311,7 +311,7 @@ class DesktopLibraryRepository(context: Context) {
                     .put("lossless", track.lossless).put("hiRes", track.hiRes).put("qualitySpec", track.qualitySpec))
             } }
             val bytes = JSONObject().put("schema", CATALOG_CACHE_SCHEMA).put("tracks", tracks).toString().toByteArray(Charsets.UTF_8)
-            if (bytes.size > MAX_CATALOG_CACHE_BYTES) return
+            if (bytes.size > MAX_CATALOG_CACHE_BYTES || catalogCacheDir.usableSpace - bytes.size < TV_CACHE_FREE_RESERVE) return
             val destination = catalogFile(origin, cacheOwner)
             val temp = java.io.File(catalogCacheDir, "${destination.name}.tmp")
             temp.writeBytes(bytes)
@@ -455,6 +455,7 @@ class DesktopLibraryRepository(context: Context) {
             val full = decodeScaled(bytes, CoverSize.Full) ?: return null
             saveCover(diskFile, full)
             val result = if (size == CoverSize.Full) full else scaleToLongestSide(full, size.maxPixels)
+            if (result !== full) full.recycle()
             coverCache.put(memoryKey, result)
             result
         } finally { connection.disconnect() }
@@ -504,19 +505,20 @@ class DesktopLibraryRepository(context: Context) {
     private fun saveCover(file: java.io.File, bitmap: Bitmap) {
         runCatching {
             val now = System.currentTimeMillis()
-            if (now - lastTrimAtMs > TRIM_INTERVAL_MS || coverCacheDir.usableSpace < COVER_FREE_RESERVE) {
+            val trimInterval = if (coverCacheDir.usableSpace < TV_CACHE_FREE_RESERVE) LOW_SPACE_TRIM_INTERVAL_MS else TRIM_INTERVAL_MS
+            if (now - lastTrimAtMs >= trimInterval) {
                 synchronized(coverTrimLock) {
-                    if (now - lastTrimAtMs > TRIM_INTERVAL_MS || coverCacheDir.usableSpace < COVER_FREE_RESERVE) {
+                    if (now - lastTrimAtMs >= trimInterval) {
                         lastTrimAtMs = now
                         trimDiskCoverCache()
                     }
                 }
             }
-            if (coverCacheDir.usableSpace < COVER_FREE_RESERVE) return
+            if (coverCacheDir.usableSpace < TV_CACHE_FREE_RESERVE) return
             val temp = java.io.File(coverCacheDir, file.name + ".tmp")
             try {
                 val saved = temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-                if (saved) temp.renameTo(file)
+                if (saved && coverCacheDir.usableSpace >= TV_CACHE_FREE_RESERVE) temp.renameTo(file)
             } finally {
                 if (temp.exists()) temp.delete()
             }
@@ -544,7 +546,7 @@ class DesktopLibraryRepository(context: Context) {
         private const val MAX_CATALOG_BYTES = 16 * 1024 * 1024
         private const val MAX_CATALOG_TRACKS = 50_000
         private const val MAX_CATALOG_CACHE_BYTES = 32 * 1024 * 1024L
-        private const val CATALOG_CACHE_TOTAL_BYTES = 96L * 1024 * 1024
+        private const val CATALOG_CACHE_TOTAL_BYTES = 160L * 1024 * 1024
         private const val CATALOG_CACHE_TTL_MS = 60L * 24 * 60 * 60 * 1000
         private const val CATALOG_CACHE_SCHEMA = 1
         private const val TEMP_CACHE_TTL_MS = 24L * 60 * 60 * 1000
@@ -553,6 +555,7 @@ class DesktopLibraryRepository(context: Context) {
         private const val COVER_CACHE_TTL_MS = 90L * 24 * 60 * 60 * 1000
         private const val TOUCH_INTERVAL_MS = 60L * 60 * 1000
         private const val TRIM_INTERVAL_MS = 60_000L
+        private const val LOW_SPACE_TRIM_INTERVAL_MS = 5_000L
         private const val MAX_PARALLEL_DOWNLOADS = 4
 
         @Volatile private var lastTrimAtMs = 0L
@@ -569,11 +572,14 @@ class DesktopLibraryRepository(context: Context) {
     }
 }
 
-private const val COVER_DISK_LIMIT = 1024L * 1024 * 1024
-private const val COVER_FREE_RESERVE = 256L * 1024 * 1024
+private const val COVER_DISK_LIMIT = 2L * 1024 * 1024 * 1024
+private const val TV_CACHE_FREE_RESERVE = 512L * 1024 * 1024
 
-internal fun tvCoverBytesToReclaim(used: Long, available: Long): Long =
-    maxOf(0L, used - COVER_DISK_LIMIT, COVER_FREE_RESERVE - available)
+internal fun tvCoverBytesToReclaim(used: Long, available: Long): Long {
+    // Somar o cache que já ocupa o disco mantém a cota estável enquanto novas capas são gravadas.
+    val budget = ((used + available - TV_CACHE_FREE_RESERVE) / 2).coerceIn(0, COVER_DISK_LIMIT)
+    return maxOf(0L, used - budget, TV_CACHE_FREE_RESERVE - available).coerceAtMost(used)
+}
 
 internal fun revisionOrigin(origin: String) = origin.trim().trimEnd('/')
 

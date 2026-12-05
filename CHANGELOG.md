@@ -1,3 +1,10 @@
+## 0.45.0-rc.1 — Capas e abertura de álbuns
+
+- O cache de capas passa a usar até 2 GB em disco conforme o espaço livre, com reserva de 512 MB. O limite total para os catálogos do Desktop sobe para 160 MB.
+- Ao voltar de um álbum, a biblioteca reaproveita a busca e a ordenação já calculadas. A miniatura em memória aparece enquanto a capa maior carrega.
+- No visual **Discos**, o vinil desliza para fora da capa ao abrir o álbum. A tela já aceita comandos durante a animação e respeita a duração de animações do sistema.
+- Em **Configurações → Reprodução → Modo ambiente**, **Manter tela ligada** mantém o Cobre visível e suspende os modos ambiente do app e do Android TV enquanto a janela estiver em primeiro plano. A opção começa desligada.
+
 ## 0.44.0-rc.1 — Conexões e diagnóstico de áudio
 
 - **Configurações → Conexões** reúne o QR da Conta Cobre, o estado das bibliotecas, a descoberta de computadores e o Cobre Connect. Endereços manuais e Tailscale ficam em **Opções avançadas**.

@@ -2,6 +2,7 @@ package app.cobre.tv
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class TvTrackIndexTest {
@@ -46,5 +47,23 @@ class TvTrackIndexTest {
         assertEquals(2, coverSampleSize(700, 320))
         assertEquals(1, coverSampleSize(0, 320))
         assertEquals(1, coverSampleSize(500, 0))
+    }
+
+    @Test fun diskCoverBudgetExpandsWithRoomAndKeepsTheFreeSpaceReserve() {
+        val mib = 1024L * 1024L
+        assertEquals(0L, tvCoverBytesToReclaim(2_048 * mib, 4_096 * mib))
+        assertEquals(64 * mib, tvCoverBytesToReclaim(2_112 * mib, 4_096 * mib))
+        assertEquals(456 * mib, tvCoverBytesToReclaim(1_000 * mib, 600 * mib))
+        assertEquals(462 * mib, tvCoverBytesToReclaim(512 * mib, 100 * mib))
+        assertEquals(32 * mib, tvCoverBytesToReclaim(32 * mib, 100 * mib))
+    }
+
+    @Test fun reopeningTheLibraryReusesTheLastBrowseWithoutResorting() {
+        val cache = TvBrowseCache()
+        val first = cache.load(albums, "song 10", AlbumSort.Artist, "Todos")
+        assertEquals(listOf("Record"), first.result.albums.map(DesktopAlbum::title))
+        assertSame(first, cache.cached(albums, "song 10", AlbumSort.Artist, "Todos"))
+        assertSame(first.index, cache.load(albums, "", AlbumSort.Title, "Todos").index)
+        assertNull(cache.cached(albums.reversed(), "", AlbumSort.Title, "Todos"))
     }
 }

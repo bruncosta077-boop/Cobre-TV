@@ -6,7 +6,7 @@ O código do Cobre é proprietário e está disponível publicamente para inspe�
 
 Aplicativo para Android TV e Google TV. A TV entra no Cobre ID por QR lido no Mobile ou por código manual. Com a fonte autorizada, o áudio segue do Desktop ou do celular diretamente para a TV. O Server coordena conta, presença e consentimento.
 
-**[Baixar Cobre TV 0.44.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.44.0-rc.1/Cobre-TV-0.44.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.44.0-rc.1)
+**[Baixar Cobre TV 0.45.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.45.0-rc.1/Cobre-TV-0.45.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.45.0-rc.1)
 
 ## O que existe hoje
 
@@ -25,7 +25,7 @@ Aplicativo para Android TV e Google TV. A TV entra no Cobre ID por QR lido no Mo
 - Configuração do Server e Desktop por HTTPS, IP privado na rede local ou Tailscale IPv4/MagicDNS; HTTP para endereços públicos é bloqueado.
 - Em **Preferências → Sobre e atualizações**, consulte as notas, baixe o APK verificado e confirme a instalação pelo Android. Instale a primeira versão com atualizador por APK para habilitar o fluxo nas próximas versões.
 - Preferências ficam salvas na TV. O backup JSON inclui tema, fonte, tamanho e cor do texto, efeitos, reprodução, letras, endereços e favoritos; tokens e sessões não saem do Android Keystore.
-- Cache de capas de 48 MB em memória e até 512 MB em disco por 60 dias. O catálogo da biblioteca fica em cache privado por conta e computador (96 MB no total, 60 dias) e aparece enquanto a cópia atualizada é carregada. Metadados em cache não incluem caminhos, tokens ou áudio; listas e capas carregam fora da thread visual.
+- O cache de capas usa até 48 MB em memória e até 2 GB em disco, conforme o espaço livre, com reserva de 512 MB. Os catálogos do Desktop ficam em cache privado por conta e computador (160 MB no total, 60 dias) e aparecem enquanto a biblioteca é atualizada. Metadados em cache não incluem caminhos, tokens ou áudio.
 - Pareamento Cobre ID: solicita código curto à API, apresenta-o na TV, aguarda aprovação autenticada em outro Cobre e resgata uma única sessão.
 - Lista os Desktops registrados na conta, permite informar o endereço local e solicita escopos de biblioteca, streaming e controle. O Desktop precisa aprovar a TV.
 - Tokens de sessão e concessão ficam cifrados com uma chave vinculada ao Android Keystore; as concessões curtas são renovadas durante o uso.
