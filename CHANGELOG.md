@@ -1,3 +1,9 @@
+## 0.45.1-rc.1 — Ordem de lançamento e player
+
+- **Artista A–Z · lançamento** agrupa os artistas em ordem alfabética e mostra os discos de cada artista do mais antigo ao mais recente na grade e no carrossel.
+- **Ano de lançamento** percorre toda a biblioteca do ano mais antigo ao mais recente. O ano do álbum considera as outras faixas quando a primeira faixa não tem uma data válida.
+- Os atalhos do topo agora ficam no botão **Opções do player**. A fila, letras e Cinema, visual, diagnóstico, banda e timer aparecem ao abrir o menu. Use **Voltar** para recolhê-lo.
+
 ## 0.45.0-rc.1 — Capas e abertura de álbuns
 
 - O cache de capas passa a usar até 2 GB em disco conforme o espaço livre, com reserva de 512 MB. O limite total para os catálogos do Desktop sobe para 160 MB.

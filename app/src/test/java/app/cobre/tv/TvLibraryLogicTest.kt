@@ -56,6 +56,32 @@ class TvLibraryLogicTest {
         assertNull(albumYear(album("b", "Band", 0, 1)))
     }
 
+    @Test fun albumYearUsesTheSharedYearEvenWhenTheFirstTrackHasNoYear() {
+        val release = DesktopAlbum("edition", "Release", "Band", listOf(
+            track(1, year = 0), track(2, year = 1982), track(3, year = 1982), track(4, year = 2013),
+        ))
+        assertEquals(1982, albumYear(release))
+        assertNull(albumYear(release.copy(tracks = listOf(track(1, year = 0), track(2, year = 99)))))
+    }
+
+    @Test fun libraryOrdersArtistsAlphabeticallyAndEachArtistsReleasesChronologically() {
+        val albums = listOf(
+            album("zulu", "Zulu", 1969, 1),
+            album("aaa-late", "Ébano", 1988, 2),
+            album("bbb-unknown", "Ébano", 0, 3),
+            album("first", "Álamo", 1994, 4),
+            album("zzz-early", "Ébano", 1978, 5),
+            album("ddd-same-year", "Ébano", 1978, 6),
+        )
+        val index = TvBrowseIndex(albums)
+        assertEquals(listOf("first", "ddd-same-year", "zzz-early", "aaa-late", "bbb-unknown", "zulu"),
+            index.find("", AlbumSort.Artist, "Todos").albums.map { it.id })
+        assertEquals(listOf("ddd-same-year", "zzz-early", "aaa-late", "bbb-unknown"),
+            index.find("Ébano", AlbumSort.Artist, "Todos").albums.map { it.id })
+        assertEquals(listOf("zulu", "ddd-same-year", "zzz-early", "aaa-late", "first", "bbb-unknown"),
+            index.find("", AlbumSort.Year, "Todos").albums.map { it.id })
+    }
+
     @Test fun albumOfTheDayIsStableForDayAndUsesOnlyLibraryAlbums() {
         val albums = listOf(album("a", "Band A", 1970, 1), album("b", "Band B", 1980, 2), album("c", "Band C", 1990, 3))
         assertEquals(albumOfTheDay(albums, 20_000), albumOfTheDay(albums, 20_000))

@@ -1363,7 +1363,7 @@ private fun CobreTvContent(
                 artist = currentArtist,
                 album = currentAlbumTitle,
                 accent = albumAccent,
-                year = currentTrack?.year?.takeIf { it > 0 },
+                year = currentTrack?.let(trackIndexMap::releaseYearFor),
                 quality = currentTrack?.qualityLabel.orEmpty(),
                 cover = playerCover,
                 playing = playing,

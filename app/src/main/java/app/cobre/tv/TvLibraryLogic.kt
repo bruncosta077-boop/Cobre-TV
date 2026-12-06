@@ -1,6 +1,8 @@
 package app.cobre.tv
 
 import java.security.MessageDigest
+import java.text.Collator
+import java.util.Locale
 import kotlin.random.Random
 
 /** Artista agrupado a partir dos álbuns da biblioteca (comparação sem diferenciar maiúsculas). */
@@ -9,17 +11,30 @@ internal data class TvArtistEntry(val name: String, val albums: List<DesktopAlbu
     val trackCount: Int get() = albums.sumOf { it.tracks.size }
 }
 
-internal fun buildArtistEntries(albums: List<DesktopAlbum>): List<TvArtistEntry> =
-    albums.groupBy { it.artist.trim().lowercase() }.values
+internal fun tvLibraryCollator(): Collator = Collator.getInstance(Locale.forLanguageTag("pt-BR")).apply {
+    strength = Collator.PRIMARY
+}
+
+internal fun buildArtistEntries(albums: List<DesktopAlbum>): List<TvArtistEntry> {
+    val alphabetical = tvLibraryCollator()
+    return albums.groupBy { it.artist.trim().lowercase() }.values
         .map { group ->
             TvArtistEntry(
                 name = group.first().artist.trim(),
-                albums = group.sortedWith(compareBy<DesktopAlbum>({ albumYear(it) ?: Int.MAX_VALUE }, { it.title.lowercase() })),
+                albums = group.sortedWith(compareBy<DesktopAlbum> { albumYear(it) ?: Int.MAX_VALUE }
+                    .thenComparator { a, b -> alphabetical.compare(a.title, b.title) }.thenBy { it.id }),
             )
         }
-        .sortedBy { it.displayName.lowercase() }
+        .sortedWith(compareBy<TvArtistEntry> { it.name.isBlank() }
+            .thenComparator { a, b -> alphabetical.compare(a.displayName, b.displayName) })
+}
 
-internal fun albumYear(album: DesktopAlbum): Int? = album.tracks.firstOrNull()?.year?.takeIf { it > 0 }
+internal fun albumYear(album: DesktopAlbum): Int? {
+    val known = album.tracks.firstOrNull { it.year in 1000..9999 }?.year ?: return null
+    if (album.tracks.none { it.year in 1000..9999 && it.year != known }) return known
+    return album.tracks.asSequence().map { it.year }.filter { it in 1000..9999 }.groupingBy { it }.eachCount()
+        .entries.minWithOrNull(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })?.key
+}
 
 /** Returns one stable suggestion for this local day and catalog; an empty catalog has no suggestion. */
 internal fun albumOfTheDay(albums: List<DesktopAlbum>, epochDay: Long): DesktopAlbum? {

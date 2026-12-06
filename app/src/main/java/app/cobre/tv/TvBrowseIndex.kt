@@ -1,20 +1,27 @@
 package app.cobre.tv
 
+import java.text.CollationKey
+
 internal class TvBrowseIndex(val source: List<DesktopAlbum>) {
-    private data class Entry(val album: DesktopAlbum, val artist: String, val title: String, val year: Int?, val words: String, val genres: Set<String>)
+    private data class Entry(
+        val album: DesktopAlbum, val artist: CollationKey, val title: CollationKey,
+        val year: Int?, val words: String, val genres: Set<String>,
+    )
 
     private val genreNames = linkedMapOf<String, String>()
-    private val entries = source.map { album ->
-        val genres = album.tracks.mapNotNullTo(linkedSetOf()) { track ->
-            val name = track.genre.trim()
-            if (name.isEmpty()) null else name.lowercase().also { genreNames.getOrPut(it) { name } }
+    private val entries = tvLibraryCollator().let { alphabet ->
+        source.map { album ->
+            val genres = album.tracks.mapNotNullTo(linkedSetOf()) { track ->
+                val name = track.genre.trim()
+                if (name.isEmpty()) null else name.lowercase().also { genreNames.getOrPut(it) { name } }
+            }
+            val artist = album.artist.trim()
+            val title = album.title.trim()
+            Entry(album, alphabet.getCollationKey(artist), alphabet.getCollationKey(title), albumYear(album), buildString {
+                append(title.lowercase()).append(' ').append(artist.lowercase())
+                album.tracks.forEach { append(' ').append(it.title.lowercase()).append(' ').append(it.genre.lowercase()) }
+            }, genres)
         }
-        val artist = album.artist.lowercase()
-        val title = album.title.lowercase()
-        Entry(album, artist, title, albumYear(album), buildString {
-            append(title).append(' ').append(artist)
-            album.tracks.forEach { append(' ').append(it.title.lowercase()).append(' ').append(it.genre.lowercase()) }
-        }, genres)
     }
     val genres: List<String> = listOf("Todos") + genreNames.toSortedMap().values
     private val orders = mutableMapOf<AlbumSort, List<Entry>>()
@@ -22,10 +29,11 @@ internal class TvBrowseIndex(val source: List<DesktopAlbum>) {
     @Synchronized
     private fun ordered(sort: AlbumSort): List<Entry> = orders.getOrPut(sort) {
         when (sort) {
-            AlbumSort.Artist -> entries.sortedWith(compareBy<Entry> { it.artist }.thenBy { it.title })
-            AlbumSort.Year -> entries.sortedWith(compareByDescending<Entry> { it.year ?: 0 }.thenBy { it.artist }.thenBy { it.title })
-            AlbumSort.Title -> entries.sortedBy { it.title }
-            AlbumSort.Decade -> entries.sortedWith(compareBy<Entry> { it.year ?: Int.MAX_VALUE }.thenBy { it.artist })
+            AlbumSort.Artist -> entries.sortedWith(compareBy<Entry> { it.album.artist.isBlank() }.thenBy { it.artist }
+                .thenBy { it.year ?: Int.MAX_VALUE }.thenBy { it.title }.thenBy { it.album.id })
+            AlbumSort.Year, AlbumSort.Decade -> entries.sortedWith(compareBy<Entry> { it.year ?: Int.MAX_VALUE }
+                .thenBy { it.artist }.thenBy { it.title }.thenBy { it.album.id })
+            AlbumSort.Title -> entries.sortedWith(compareBy<Entry> { it.title }.thenBy { it.artist }.thenBy { it.album.id })
         }
     }
 

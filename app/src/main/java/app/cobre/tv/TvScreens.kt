@@ -110,7 +110,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class TvSection { Albums, Artists, Favorites, Playlists, Collection, Discover, Replay }
-internal enum class AlbumSort(val label: String) { Artist("Artista"), Year("Ano"), Title("A–Z"), Decade("Décadas") }
+internal enum class AlbumSort(val label: String) {
+    Artist("Artista A–Z · lançamento"), Year("Ano de lançamento"), Title("Título A–Z"), Decade("Décadas"),
+}
 
 internal data class TvQueueEntry(
     val key: String, val index: Int, val title: String, val artist: String, val album: String, val isCurrent: Boolean,
@@ -525,13 +527,13 @@ private fun LibraryOptionsDialog(
             }
             LazyColumn(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (showGenres) {
-                    listItems(genres, key = { it }) { value -> LibraryOptionRow(value, { onGenre(value) }, selected = value == genre) }
+                    listItems(genres, key = { it }) { value -> TvOptionRow(value, { onGenre(value) }, selected = value == genre) }
                 } else {
                     item { TvLabel("ORDENAR POR", color = Muted) }
-                    listItems(AlbumSort.entries) { value -> LibraryOptionRow(value.label, { onSort(value) }, selected = value == sort) }
-                    item { LibraryOptionRow("Gênero · $genre", onGenres) }
-                    item { LibraryOptionRow("Reproduzir aleatório", onShuffle) }
-                    item { LibraryOptionRow("Atualizar biblioteca", onRefresh, enabled = canRefresh) }
+                    listItems(AlbumSort.entries) { value -> TvOptionRow(value.label, { onSort(value) }, selected = value == sort) }
+                    item { TvOptionRow("Gênero · $genre", onGenres) }
+                    item { TvOptionRow("Reproduzir aleatório", onShuffle) }
+                    item { TvOptionRow("Atualizar biblioteca", onRefresh, enabled = canRefresh) }
                 }
             }
         }
@@ -539,12 +541,19 @@ private fun LibraryOptionsDialog(
 }
 
 @Composable
-private fun LibraryOptionRow(text: String, onClick: () -> Unit, selected: Boolean = false, enabled: Boolean = true) {
+private fun TvOptionRow(
+    text: String, onClick: () -> Unit, selected: Boolean = false, enabled: Boolean = true,
+    icon: TvIcon? = null, modifier: Modifier = Modifier,
+) {
     Row(
-        Modifier.fillMaxWidth().height(32.dp)
+        modifier.fillMaxWidth().height(32.dp)
             .tvClickable(RoundedCornerShape(8.dp), enabled = enabled, focusedScale = 1f, ringWidth = 1.5.dp, onClick = onClick)
             .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            TvIconView(icon, if (selected) Copper2 else Muted, 15.dp)
+            Spacer(Modifier.width(9.dp))
+        }
         Text(text, color = if (!enabled) Muted.copy(alpha = .45f) else if (selected) Copper2 else TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
         if (selected) Box(Modifier.size(4.dp).background(Copper, CircleShape))
     }
@@ -1189,6 +1198,20 @@ internal fun TvNowPlayingScreen(
     RequestFocusOnShow(playFocus)
     val image = remember(cover) { cover?.asImageBitmap() }
     val coverShape = RoundedCornerShape(22.dp)
+    val optionsFocus = remember { FocusRequester() }
+    var playerOptionsOpen by remember { mutableStateOf(false) }
+    var returnToOptions by remember { mutableStateOf(false) }
+    fun closePlayerOptions() {
+        playerOptionsOpen = false
+        returnToOptions = true
+    }
+    LaunchedEffect(playerOptionsOpen, returnToOptions) {
+        if (!playerOptionsOpen && returnToOptions) {
+            withFrameNanos { }
+            runCatching { optionsFocus.requestFocus() }
+            returnToOptions = false
+        }
+    }
 
     val playerBackground = tvBackdrop(if (cinema) "album" else LocalTvBackground.current, accent)
     Box(modifier.fillMaxSize().background(playerBackground)) {
@@ -1202,47 +1225,56 @@ internal fun TvNowPlayingScreen(
                     TvPill(if (vinylTurn) "Vire o disco" else if (vinylSide == 1) "Lado A" else "Lado B")
                     Spacer(Modifier.width(8.dp))
                 }
-                val sleepLeft = sleepRemainingMs()
-                if (sleepLeft > 0L) {
-                    TvPill(formatSleepRemaining(sleepLeft))
-                    Spacer(Modifier.width(8.dp))
-                }
-                TvIconButton(
-                    TvIcon.Timer,
-                    if (sleepLeft > 0L) "Timer de sono ativo. Toque para trocar o tempo ou desligar" else "Timer de sono",
-                    onSleepTimer, size = 40.dp, iconSize = 20.dp, active = sleepLeft > 0L,
-                )
-                Spacer(Modifier.width(8.dp))
-                TvIconButton(TvIcon.Playlist, if (jamOrder) "Abrir Cobre Jam" else "Abrir fila de reprodução", onQueue, size = 40.dp, iconSize = 20.dp)
-                if (cinema || lyricsEnabled && lyrics != null) {
-                    Spacer(Modifier.width(8.dp))
-                    TvIconButton(TvIcon.Cinema, if (cinema) "Sair do modo cinema" else "Letra em tela cheia",
-                        onToggleCinema, size = 40.dp, iconSize = 20.dp, active = cinema)
-                }
-                if (!cinema && meter == TvMeter.Off && lyricsEnabled && lyrics != null) {
-                    Spacer(Modifier.width(8.dp))
-                    TvIconButton(TvIcon.Lyrics, if (showLyrics) "Ocultar letra" else "Mostrar letra",
-                        onToggleLyrics, size = 40.dp, iconSize = 20.dp, active = showLyrics)
-                }
-                if (!cinemaLyrics && meter == TvMeter.Off) {
-                    Spacer(Modifier.width(8.dp))
-                    TvIconButton(TvIcon.Vinyl, if (vinyl) "Mostrar capa" else "Mostrar vinil",
-                        onToggleVinyl, size = 40.dp, iconSize = 20.dp, active = vinyl)
-                }
-                if (!cinema && onCycleMeter != null) {
-                    Spacer(Modifier.width(8.dp))
-                    val action = when (meter) {
-                        TvMeter.Off -> "Mostrar VU"
-                        TvMeter.Vu -> "Mostrar espectro"
-                        TvMeter.Spectrum -> "Voltar à capa"
+                Box {
+                    TvIconButton(TvIcon.More, "Opções do player", { playerOptionsOpen = true },
+                        size = 40.dp, iconSize = 20.dp, focusRequester = optionsFocus)
+                    if (playerOptionsOpen) {
+                        val offset = with(androidx.compose.ui.platform.LocalDensity.current) { 44.dp.roundToPx() }
+                        Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, offset),
+                            onDismissRequest = ::closePlayerOptions,
+                            properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+                            val firstOption = remember { FocusRequester() }
+                            RequestFocusOnShow(firstOption)
+                            val shape = RoundedCornerShape(14.dp)
+                            Column(
+                                Modifier.width(250.dp).heightIn(max = 360.dp).clip(shape).background(Panel)
+                                    .border(1.dp, Hairline, shape).verticalScroll(rememberScrollState()).padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                TvOptionRow(if (jamOrder) "Abrir Cobre Jam" else "Fila de reprodução",
+                                    onClick = { closePlayerOptions(); onQueue() }, icon = TvIcon.Playlist,
+                                    modifier = Modifier.focusRequester(firstOption))
+                                if (cinema || lyricsEnabled && lyrics != null) {
+                                    TvOptionRow(if (cinema) "Sair do modo cinema" else "Letra em tela cheia",
+                                        onToggleCinema, selected = cinema, icon = TvIcon.Cinema)
+                                }
+                                if (!cinema && meter == TvMeter.Off && lyricsEnabled && lyrics != null) {
+                                    TvOptionRow(if (showLyrics) "Ocultar letra" else "Mostrar letra",
+                                        onToggleLyrics, selected = showLyrics, icon = TvIcon.Lyrics)
+                                }
+                                if (!cinemaLyrics && meter == TvMeter.Off) {
+                                    TvOptionRow(if (vinyl) "Mostrar capa" else "Mostrar vinil",
+                                        onToggleVinyl, selected = vinyl, icon = TvIcon.Vinyl)
+                                }
+                                if (!cinema && onCycleMeter != null) {
+                                    val action = when (meter) {
+                                        TvMeter.Off -> "Mostrar VU"
+                                        TvMeter.Vu -> "Mostrar espectro"
+                                        TvMeter.Spectrum -> "Voltar à capa"
+                                    }
+                                    TvOptionRow(action, onCycleMeter, selected = meter != TvMeter.Off, icon = TvIcon.Replay)
+                                }
+                                TvOptionRow("Diagnóstico de áudio", { closePlayerOptions(); onAudioCheck() }, icon = TvIcon.SignalPath)
+                                if (artist.isNotBlank()) {
+                                    TvOptionRow("Sobre a banda", { closePlayerOptions(); onArtist() }, icon = TvIcon.Artists)
+                                }
+                                val sleepLeft = sleepRemainingMs()
+                                TvOptionRow(if (sleepLeft > 0L) formatSleepRemaining(sleepLeft) else "Timer de sono",
+                                    onSleepTimer, selected = sleepLeft > 0L, icon = TvIcon.Timer)
+                                TvOptionRow("Fechar opções do player", ::closePlayerOptions, icon = TvIcon.Close)
+                            }
+                        }
                     }
-                    TvIconButton(TvIcon.Replay, action, onCycleMeter, size = 40.dp, iconSize = 20.dp, active = meter != TvMeter.Off)
-                }
-                Spacer(Modifier.width(8.dp))
-                TvIconButton(TvIcon.SignalPath, "Checador de áudio e caminho do sinal", onAudioCheck, size = 40.dp, iconSize = 20.dp)
-                if (artist.isNotBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    TvIconButton(TvIcon.Artists, "Sobre a banda", onArtist, size = 40.dp, iconSize = 20.dp)
                 }
             }
             if (cinemaLyrics) {

@@ -6,7 +6,7 @@ O código do Cobre é proprietário e está disponível publicamente para inspe�
 
 Aplicativo para Android TV e Google TV. A TV entra no Cobre ID por QR lido no Mobile ou por código manual. Com a fonte autorizada, o áudio segue do Desktop ou do celular diretamente para a TV. O Server coordena conta, presença e consentimento.
 
-**[Baixar Cobre TV 0.45.0-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.45.0-rc.1/Cobre-TV-0.45.0-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.45.0-rc.1)
+**[Baixar Cobre TV 0.45.1-rc.1 (APK)](https://github.com/bruncosta077-boop/Cobre-TV/releases/download/v0.45.1-rc.1/Cobre-TV-0.45.1-rc.1.apk)** · [Notas da versão](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.45.1-rc.1)
 
 ## O que existe hoje
 

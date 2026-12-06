@@ -40,6 +40,13 @@ class TvTrackIndexTest {
         assertEquals(77, index.coverTrackIdFor(track(77, "Missing", 1)))
     }
 
+    @Test fun playerUsesTheAlbumsYearWhenTheCurrentTrackHasNone() {
+        val first = track(10, "Record", 1).copy(year = 0)
+        val second = track(11, "Record", 2)
+        val index = buildTrackIndex(listOf(albums.first().copy(tracks = listOf(first, second))))
+        assertEquals(1975, index.releaseYearFor(first))
+    }
+
     @Test fun coverSampleSizeReducesInPowersOfTwoKeepingTargetResolution() {
         assertEquals(1, coverSampleSize(700, 700))
         assertEquals(2, coverSampleSize(1400, 700))
