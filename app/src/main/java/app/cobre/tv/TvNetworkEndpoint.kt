@@ -8,6 +8,11 @@ internal object TvNetworkEndpoint {
 
     fun normalizeDesktop(raw: String): String = normalizeWithDefaultPort(raw, "Cobre Desktop", 8787)
 
+    fun usesTailscale(origin: String): Boolean {
+        val host = runCatching { URI(origin).host?.lowercase()?.trimEnd('.') }.getOrNull() ?: return false
+        return isTailscaleIpv4(host) || isTailscaleMagicDns(host)
+    }
+
     fun tailscaleOrigins(rawHost: String): Pair<String, String> {
         val host = rawHost.trim().lowercase().trimEnd('.')
         require(host.isNotBlank() && !host.contains("://") && !host.contains('/') && !host.contains('@') && !host.contains('?') && !host.contains('#')) {

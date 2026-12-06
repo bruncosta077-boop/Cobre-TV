@@ -1963,6 +1963,8 @@ private fun CobreTvContent(
                             TvConnectionStatus(computerName, when {
                                 idRepository.desktopGrantId == null -> "Vincule um computador"
                                 playbackNotice?.let { !it.phone && it.retrying && it.failure != PlaybackFailure.Output } == true -> "Reconectando…"
+                                desktopLink == TvLibraryLink.Available -> if (TvNetworkEndpoint.usesTailscale(desktopAddress))
+                                    "Disponível · VPN" else "Disponível · rede local"
                                 else -> desktopLink.label(desktopAlbums.isNotEmpty())
                             })
                             TvConnectionStatus(phoneCatalog?.source?.name ?: "Celular", when {
@@ -2274,7 +2276,7 @@ private enum class TvLibraryLink {
 private fun TvConnectionStatus(name: String, status: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Text(status, color = if (status == "Disponível") Copper2 else Muted, fontSize = 12.sp)
+        Text(status, color = if (status.startsWith("Disponível")) Copper2 else Muted, fontSize = 12.sp)
     }
 }
 

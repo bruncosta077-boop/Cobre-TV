@@ -1,3 +1,8 @@
+## 0.46.0-rc.1 — Conexão e compatibilidade
+
+- O QR da TV continua aguardando a aprovação quando a conexão com o Server oscila durante a espera.
+- Conexões identifica se a biblioteca do computador respondeu pela rede local ou por Tailscale. A transferência de fila da biblioteca do Desktop continua compatível com aparelhos anteriores.
+
 ## 0.45.1-rc.1 — Ordem de lançamento e player
 
 - **Artista A–Z · lançamento** agrupa os artistas em ordem alfabética e mostra os discos de cada artista do mais antigo ao mais recente na grade e no carrossel.

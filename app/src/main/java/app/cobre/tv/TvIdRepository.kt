@@ -153,9 +153,9 @@ class TvIdRepository(context: Context) {
     }
 
     suspend fun awaitApproval(challenge: TvPairingChallenge): TvAccountSession = withContext(Dispatchers.IO) {
-        val deadline = System.currentTimeMillis() + challenge.expiresInSeconds * 1000L
+        val deadline = android.os.SystemClock.elapsedRealtime() + challenge.expiresInSeconds * 1000L
         var interval = challenge.intervalSeconds
-        while (System.currentTimeMillis() < deadline) {
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
             try {
                 val response = request("/v1/device/token", "POST", JSONObject().put("deviceCode", challenge.deviceCode), authorize = false)
                 val user = response.optJSONObject("user")
@@ -173,7 +173,7 @@ class TvIdRepository(context: Context) {
                 when (error.code) {
                     "authorization_pending" -> Unit
                     "slow_down" -> interval = (error.retryAfterSeconds ?: (interval + 5)).coerceIn(interval, 30L)
-                    else -> throw error
+                    else -> if (error.code != "network" && error.status !in 500..599) throw error
                 }
             }
             delay(interval * 1000L)
@@ -294,7 +294,9 @@ class TvIdRepository(context: Context) {
         } catch (error: TvIdException) {
             throw error
         } catch (error: Exception) {
-            throw TvIdException(error.message?.takeIf(String::isNotBlank) ?: "Não foi possível alcançar o Cobre Server.")
+            val interrupted = error is java.io.IOException && error !is javax.net.ssl.SSLException
+            throw TvIdException(error.message?.takeIf(String::isNotBlank) ?: "Não foi possível alcançar o Cobre Server.",
+                if (interrupted) "network" else null)
         } finally { connection.disconnect() }
     }
 
