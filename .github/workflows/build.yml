@@ -25,8 +25,15 @@ jobs:
         shell: bash
         run: |
           set +e
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain 2>&1 | tee "$RUNNER_TEMP/cobre-tv-gradle.log"
-          build_status=${PIPESTATUS[0]}
+          build_status=1
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain 2>&1 | tee "$RUNNER_TEMP/cobre-tv-gradle.log"
+            build_status=${PIPESTATUS[0]}
+            if [ "$build_status" -eq 0 ]; then break; fi
+            if ! grep -Eqi 'HTTP 429|Too Many Requests|status code 429' "$RUNNER_TEMP/cobre-tv-gradle.log" || [ "$attempt" -eq 3 ]; then break; fi
+            echo "Maven Central limitou downloads (HTTP 429); nova tentativa em $((attempt * 20)) s."
+            sleep $((attempt * 20))
+          done
           if [ "$build_status" -ne 0 ]; then
             details=$(grep -E '(^e: |^FAILURE:|^\* What went wrong:|^> Task .*FAILED|^Execution failed|Unresolved reference|Could not resolve|Compilation error)' "$RUNNER_TEMP/cobre-tv-gradle.log" | tail -n 35)
             if [ -z "$details" ]; then details=$(tail -n 35 "$RUNNER_TEMP/cobre-tv-gradle.log"); fi
@@ -45,7 +52,7 @@ jobs:
           retention-days: 14
 
   publicar:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publica Cobre TV 0.47.0-rc.1'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publica Cobre TV 0.48.0-rc.1'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -62,6 +69,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp release/app-debug.apk "$RUNNER_TEMP/Cobre-TV-0.47.0-rc.1.apk"
+          cp release/app-debug.apk "$RUNNER_TEMP/Cobre-TV-0.48.0-rc.1.apk"
           awk 'NR == 1 { print; next } /^## / { exit } { print }' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
-          gh release create v0.47.0-rc.1 "$RUNNER_TEMP/Cobre-TV-0.47.0-rc.1.apk"             --repo "$GITHUB_REPOSITORY"             --title "Cobre TV 0.47.0-rc.1"             --notes-file "$RUNNER_TEMP/release-notes.md"             --prerelease             --target "$GITHUB_SHA"
+          gh release create v0.48.0-rc.1 "$RUNNER_TEMP/Cobre-TV-0.47.0-rc.1.apk"             --repo "$GITHUB_REPOSITORY"             --title "Cobre TV 0.47.0-rc.1"             --notes-file "$RUNNER_TEMP/release-notes.md"             --prerelease             --target "$GITHUB_SHA"
