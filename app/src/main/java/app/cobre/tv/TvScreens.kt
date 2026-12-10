@@ -1511,6 +1511,8 @@ internal fun TvLyricsPanel(lyrics: TvLyrics?, loading: Boolean, positionMs: () -
     }
     when {
         loading -> Box(modifier, contentAlignment = Alignment.CenterStart) { Text("Buscando letra…", color = Muted, fontSize = 15.sp) }
+        lyrics?.instrumental == true ->
+            Box(modifier, contentAlignment = Alignment.CenterStart) { Text("Faixa instrumental.", color = Muted, fontSize = 15.sp) }
         lyrics == null || lyrics.lines.isEmpty() ->
             Box(modifier, contentAlignment = Alignment.CenterStart) { Text("Letra indisponível para esta faixa.", color = Muted, fontSize = 15.sp) }
         else -> {
