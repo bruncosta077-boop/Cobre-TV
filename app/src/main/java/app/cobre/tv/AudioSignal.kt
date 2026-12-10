@@ -5,7 +5,9 @@ package app.cobre.tv
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.net.Uri
 import android.os.Build
 import androidx.media3.common.C
@@ -16,6 +18,11 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.sin
 
 internal data class SignalFormat(val codec: String = "", val rate: Int = 0, val bits: Int = 0, val channels: Int = 0) {
     fun label(): String = listOfNotNull(
@@ -125,11 +132,54 @@ internal fun audioDeviceName(device: AudioDeviceInfo): String {
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER -> "Bluetooth"
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Fone com fio"
         AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB"
-        AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC -> "HDMI"
+        AudioDeviceInfo.TYPE_HDMI -> "HDMI"
+        AudioDeviceInfo.TYPE_HDMI_ARC -> "HDMI ARC"
+        AudioDeviceInfo.TYPE_HDMI_EARC -> "HDMI eARC"
         else -> "Áudio do sistema"
     }
     val name = device.productName?.toString()?.trim().orEmpty()
     return if (name.isBlank() || name.equals(type, true)) type else "$type · $name"
+}
+
+internal fun hdmiAudioCapabilities(context: Context): List<String> {
+    val manager = context.getSystemService(AudioManager::class.java) ?: return emptyList()
+    return manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asSequence()
+        .filter { it.isSink && it.type in setOf(AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC) }
+        .map { device ->
+            val rates = device.sampleRates.filter { it > 0 }.distinct().sorted().joinToString(", ", transform = ::signalRateLabel)
+            val channels = device.channelCounts.filter { it > 0 }.distinct().sorted().joinToString("/")
+            listOfNotNull(audioDeviceName(device),
+                rates.takeIf(String::isNotBlank),
+                channels.takeIf(String::isNotBlank)?.let { "$it canais" }).joinToString(" · ")
+        }.distinct().toList()
+}
+
+/** Reports the route used by the test itself, independently of the music player's format. */
+internal suspend fun testTvAudioRoute(): String? = withContext(Dispatchers.IO) {
+    val rate = 48_000
+    val frameCount = rate / 2
+    val fade = rate / 50
+    val samples = ShortArray(frameCount * 2) { i ->
+        val frame = i / 2
+        val envelope = minOf(1.0, frame.toDouble() / fade, (frameCount - 1 - frame).toDouble() / fade)
+        (sin(2 * PI * 525 * frame / rate) * envelope * 3_000).toInt().toShort()
+    }
+    val tone = AudioTrack.Builder()
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+        .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+        .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(samples.size * 2).build()
+    try {
+        check(tone.write(samples, 0, samples.size) == samples.size && tone.state == AudioTrack.STATE_INITIALIZED)
+        tone.play()
+        delay(170)
+        val route = tone.routedDevice?.let(::audioDeviceName)
+        delay(370)
+        route
+    } finally {
+        tone.release()
+    }
 }
 
 internal fun predictedAudioRoutes(context: Context): List<String> {

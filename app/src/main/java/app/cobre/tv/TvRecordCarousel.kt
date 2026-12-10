@@ -98,10 +98,15 @@ internal fun TvRecordCarousel(
     val index = pager.currentPage.coerceIn(albums.indices)
     val selected = albums[index]
 
-    LaunchedEffect(albums, pager) {
+    LaunchedEffect(albums, pager, restoreAlbumId) {
         val wanted = restoreAlbumId ?: selectedId
         val target = albums.indexOfFirst { it.id == wanted }.coerceAtLeast(0)
         if (pager.currentPage != target) pager.scrollToPage(target)
+        if (restoreAlbumId != null && albums[target].id == restoreAlbumId) {
+            selectedId = restoreAlbumId
+            withFrameNanos { }
+            if (runCatching { entry.requestFocus() }.isSuccess) onFocusRestored()
+        }
         snapshotFlow { pager.settledPage }.collect { page ->
             albums.getOrNull(page)?.let { selectedId = it.id }
         }
@@ -114,12 +119,6 @@ internal fun TvRecordCarousel(
                 val trackId = albums.getOrNull(target + offset)?.coverTrackId ?: continue
                 repository.loadCover(origin, trackId, token, CoverSize.Thumb)
             }
-        }
-    }
-    LaunchedEffect(albums, restoreAlbumId) {
-        if (restoreAlbumId != null && albums.any { it.id == restoreAlbumId }) {
-            withFrameNanos { }
-            if (runCatching { entry.requestFocus() }.isSuccess) onFocusRestored()
         }
     }
     LaunchedEffect(requestedPage, pager, motion) {
@@ -149,7 +148,7 @@ internal fun TvRecordCarousel(
                     Key.DirectionRight -> { move(1); true }
                     Key.DirectionUp -> onNavigateToolbar?.let { it(); true } ?: false
                     Key.DirectionCenter, Key.Enter -> {
-                        if (event.nativeKeyEvent.repeatCount == 0) openAlbum(selected)
+                        if (event.nativeKeyEvent.repeatCount == 0) openAlbum(albums[(requestedPage ?: index).coerceIn(albums.indices)])
                         true
                     }
                     else -> false

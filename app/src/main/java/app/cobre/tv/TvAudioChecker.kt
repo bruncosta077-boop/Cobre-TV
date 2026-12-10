@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ internal data class TvAudioReport(
     val hasTrack: Boolean,
     val sourceName: String?,
     val notice: TvPlaybackNotice?,
+    val hdmiCapabilities: List<String> = emptyList(),
 )
 
 internal fun readTvAudioOutput(context: Context): Triple<String, String, Boolean?> {
@@ -90,11 +92,15 @@ internal fun diagnoseTvAudio(report: TvAudioReport, volume: Int?): Pair<String, 
 }
 
 @androidx.compose.runtime.Composable
-internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTestTone: () -> Unit, onRetry: (() -> Unit)?) {
+internal fun TvAudioChecker(report: TvAudioReport, toneMessage: String?, testingTone: Boolean,
+    onDismiss: () -> Unit, onTestTone: () -> Unit, onRetry: (() -> Unit)?) {
     var showDetails by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    val currentVolume = manager?.let { runCatching { it.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / it.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }.getOrNull() }
+    val currentVolume = manager?.let { runCatching {
+        if (it.isStreamMute(AudioManager.STREAM_MUSIC)) 0
+        else it.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / it.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    }.getOrNull() }
     val measurement = report.stream?.takeIf { it.ageMs <= 15_000L }
     val source = report.sourceStream?.source?.label().orEmpty().ifBlank { report.track?.qualityLabel.orEmpty() }
     val preparation = when (report.sourceStream?.converted) {
@@ -110,6 +116,8 @@ internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTest
     val (headline, explanation) = diagnoseTvAudio(report, currentVolume)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val closeFocus = remember { FocusRequester() }
+        RequestFocusOnShow(closeFocus)
         Surface(
             modifier = Modifier.fillMaxWidth(.68f).widthIn(max = 720.dp),
             shape = RoundedCornerShape(26.dp), color = Panel,
@@ -120,14 +128,15 @@ internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTest
                     Column(Modifier.weight(1f)) {
                         Text("Caminho do áudio", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     }
-                    TvButton("Fechar", onDismiss, compact = true, icon = TvIcon.Close)
+                    TvButton("Fechar", onDismiss, compact = true, icon = TvIcon.Close, focusRequester = closeFocus)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    TvButton("Testar bip", onTestTone, compact = true, icon = TvIcon.SignalPath)
+                    TvButton("Testar bip", { if (!testingTone) onTestTone() }, compact = true, icon = TvIcon.SignalPath)
                     if (onRetry != null) TvButton("Tentar novamente", onRetry, compact = true, icon = TvIcon.Refresh)
                     TvButton(if (showDetails) "Ocultar detalhes" else "Ver detalhes",
                         { showDetails = !showDetails }, compact = true, icon = TvIcon.Info)
                 }
+                toneMessage?.let { Text(it, color = Copper2, fontSize = 12.sp) }
                 if (showDetails) {
                 report.sourceName?.let { Text("Fonte · $it", color = Muted, fontSize = 12.sp) }
                 Column(Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(14.dp)).padding(13.dp)) {
@@ -139,6 +148,9 @@ internal fun TvAudioChecker(report: TvAudioReport, onDismiss: () -> Unit, onTest
                     AudioInfoCard("ARQUIVO ORIGINAL", source.ifBlank { "Sem dados de origem" }, Modifier.weight(1f))
                     AudioInfoCard(report.outputLabel, report.outputName, Modifier.weight(1f))
                 }
+                AudioInfoCard("HDMI · CAPACIDADES INFORMADAS",
+                    report.hdmiCapabilities.joinToString("\n").ifBlank { "O Android não informou uma saída HDMI, ARC ou eARC." },
+                    Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     val input = report.playerInput?.label().orEmpty()
                     AudioInfoCard("ENTRADA DO PLAYER", listOfNotNull(preparation, input.takeIf(String::isNotBlank)).joinToString(" · ")
