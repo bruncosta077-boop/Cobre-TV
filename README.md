@@ -4,9 +4,9 @@
 
 Player para Android TV e Google TV, com interface feita para controle remoto. A biblioteca autorizada pode vir do Desktop ou do Mobile; o áudio segue diretamente da fonte para a TV. O Cobre Server coordena conta, autorização e presença.
 
-**Versão atual: 0.47.0-rc.1 (pré-lançamento)**
+**Versão atual: 0.48.0-rc.1 (pré-lançamento)**
 
-- [Baixar APK da release](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.47.0-rc.1)
+- [Baixar APK da release](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.48.0-rc.1)
 - [Notas completas](CHANGELOG.md)
 - [Registro de validações e pendências](docs/REGISTRO-DE-TRABALHO.md)
 
@@ -21,7 +21,7 @@ Player para Android TV e Google TV, com interface feita para controle remoto. A 
 
 ## Assinatura do APK
 
-A release 0.47.0-rc.1 foi publicada pelo GitHub Actions, mas o APK da release está assinado com uma chave diferente da instalação que já estava na TV. Por isso, o APK oficial pode não atualizar por cima daquela instalação. Não desinstale se quiser preservar dados; uma troca de chave precisa ser resolvida antes de instalar a release. O APK local instalado para conferência não é o mesmo artefato assinado publicado.
+A release 0.48.0-rc.1 é um pré-lançamento criado pelo GitHub Actions. O APK é gerado com assinatura de depuração do CI e pode não atualizar por cima da instalação existente na TV. A chave antiga de distribuição não foi encontrada. Não desinstale o app: isso apagaria os dados. Nenhum APK foi instalado na TV nesta atualização.
 
 ## Compilar
 

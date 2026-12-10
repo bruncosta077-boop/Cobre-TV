@@ -3,6 +3,7 @@
 - A busca escolhe resultados por título, artista, álbum e duração, com limite mínimo de correspondência e consulta ampla como alternativa.
 - Falhas temporárias e HTTP 429 não são armazenados como “sem letra”; a resposta e o tempo total da consulta têm limites.
 - Faixas instrumentais são identificadas sem ocupar a tela com um estado de erro. Linhas LRC com múltiplos tempos e segundos inválidos são tratadas corretamente.
+- O APK desta prévia é assinado pelo CI com uma chave de depuração e pode não atualizar por cima da versão já instalada. Não desinstale o app para preservar os dados.
 
 ## 0.47.0-rc.1 — Controle remoto, Wi-Fi e HDMI
 

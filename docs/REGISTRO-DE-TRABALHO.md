@@ -1,3 +1,10 @@
+## 2026-12-10 — Cobre TV 0.48.0-rc.1: busca de letras mais confiável
+
+- Busca LRCLIB prioriza resultados por título, artista, álbum e duração; uma consulta ampla serve como alternativa.
+- Falhas temporárias e HTTP 429 não ficam em cache como “sem letra”; resposta e tempo total têm limites. Letras LRC com vários tempos e segundos inválidos são tratadas corretamente; faixas instrumentais têm estado próprio.
+- O CI passou em testes unitários, lint e compilação depois de restaurar o arquivo de telas integral; o build que cortava a interface foi rejeitado antes da publicação.
+- O APK da Release usa assinatura de depuração do CI e pode não atualizar por cima da instalação atual da TV. A chave antiga ainda não foi encontrada. Não desinstalar nem instalar por cima; nenhum APK foi instalado no aparelho.
+
 ## 2026-12-10 — Cobre TV 0.47.0-rc.1: navegação, rede e diagnóstico HDMI
 
 - Release prévia publicada no GitHub. O changelog registra as mudanças de foco do controle remoto, recuperação após retorno da rede e diagnóstico de saída HDMI.
