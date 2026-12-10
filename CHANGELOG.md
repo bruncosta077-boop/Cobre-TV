@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 10799)
-Total output lines: 426
-
 ## 0.48.0-rc.1 — Letras e rede mais confiáveis
 
 - A busca escolhe resultados por título, artista, álbum e duração, com limite mínimo de correspondência e consulta ampla como alternativa.
@@ -201,7 +198,92 @@ Total output lines: 426
 ## 0.20.0-rc.2 — posição da faixa
 
 - O Cobre Desktop 3.20.3 prepara ALAC, AIFF, WavPack, APE, WMA e outros formatos em FLAC para a TV.
-- A barra aceita cliques para escolher o trecho e mantém os saltos de dez segundos pelo controle. MP3 sem í…2799 tokens truncated…para a fila aleatória).
+- A barra aceita cliques para escolher o trecho e mantém os saltos de dez segundos pelo controle. MP3 sem índice podem ganhar um índice durante a leitura. Faixas sem suporte a avanço mantêm a posição.
+
+## 0.20.0-rc.1 — continuidade, recuperação de erros e capas mais rápidas
+
+- **Continuar de onde parou:** o serviço de reprodução guarda a fila (só ids de faixa), a posição, o aleatório e a repetição, mesmo com o app fechado, e ao abrir o app a TV recoloca tudo pausado. Nada é baixado até apertar tocar.
+- **Sem “play mudo”:** se a permissão do Desktop expira com a música pausada, ou a rede oscila, o player renova a permissão e tenta de novo (2 s, 5 s, 10 s). Faixa com defeito é pulada; depois de várias falhas seguidas ele para e explica o motivo. Vale também para o player recriado ao aplicar o EQ.
+- **Timer de sono** no player (15, 30, 45, 60 ou 90 min): o volume desce nos últimos 15 s e a música pausa. Roda no serviço, então continua valendo se você sair do app. O selo mostra o tempo restante.
+- **Faixa atual correta após mexer na fila:** a TV identifica a faixa pelo `mediaId` do Media3. Antes, mover ou remover itens da fila, aplicar o EQ ou reabrir o app tocando podia mostrar capa, cor, qualidade e “Próxima” de outra faixa.
+- **Capas:** uma imagem por álbum (antes: uma por faixa tocada), miniaturas de ~320 px na grade (≈4x menos memória, então cabem muito mais no cache), no máximo 4 downloads simultâneos e limpeza do cache em disco no máximo 1 vez por minuto. As capas aparecem do cache mesmo sem token.
+- **Atualizar biblioteca** volta a funcionar quando a permissão está expirada (antes o botão ficava desligado).
+- A presença na conta é enviada assim que a faixa ou o estado muda, não só a cada 20 s.
+- Wi-Fi mantido ativo durante a reprodução (`WAKE_MODE_NETWORK`) e tempos limite de rede mais folgados.
+- Testes unitários novos: índice de faixas, retomada, política de recuperação e timer de sono.
+- **Pendente:** compilar e validar na TV. Este pacote foi escrito sem Android SDK e Gradle, então a primeira execução real é a do CI e da Mi TV.
+
+## 0.19.0-rc.1 — identidade e processamento de áudio
+
+- Na tela principal da biblioteca, a marca mostra o símbolo e “Cobre”. No player, na fila e nas outras telas a marca fica só com o símbolo. No modo ambiente, o símbolo foi reduzido e movido para o canto, com pouca opacidade; quando não há capa, o visual central usa um vinil discreto.
+- Nova página **Configurações → Áudio** com um EQ paramétrico real de 16 ou 32 bandas. Cada banda permite ajustar frequência central, ganho (−9 a +9 dB) e largura Q pelo controle remoto.
+- Adicionei crossfeed estéreo com opções desligado, leve e médio, voltado a fones. O EQ e o crossfeed ficam desligados por padrão; ao aplicar, o player reconfigura e retoma a fila no ponto atual.
+- A tela de caminho do sinal passa a mostrar os processamentos ativos. Os efeitos personalizados atuam no PCM; passthrough/offload fica disponível com os efeitos desligados.
+- Gapless é automático quando o arquivo contém metadados de atraso/preenchimento. O app não força oversampling nem sample rate: a saída efetiva é negociada pelo Android e pelo receiver.
+- O backup de configurações agora inclui EQ e crossfeed; backups antigos continuam importáveis.
+
+## 0.18.0-rc.1 — Identidade, tipografia e biblioteca em cache
+
+- Em Aparência agora dá para escolher fonte do sistema, serifada ou monoespaçada; tamanho 100%, 110% ou 120%; e cor automática, alto contraste ou cobre. O padrão é 110% para melhorar a leitura à distância. As escolhas são salvas e fazem parte do backup JSON.
+- O ícone do Cobre aparece sozinho na navegação. No player, na fila e no modo ambiente, fica monocromático para combinar com as telas escuras; no restante do app mantém a cor cobre.
+- Aumentei o cache de capas de 24 para 48 MB em memória e de 96 para 512 MB em disco, com validade de 60 dias. Capas de até 4 MB podem ser recebidas e são reduzidas para até 700 px antes de aparecer na interface.
+- Agora o catálogo de álbuns e faixas também é guardado no armazenamento privado da TV (até 96 MB no total, por conta e computador, por 60 dias). A biblioteca salva aparece primeiro enquanto o Desktop atualiza; assim, uma oscilação da rede não deixa a tela vazia. Esse cache guarda metadados permitidos, sem caminhos, áudio, tokens ou sessões.
+- Mantive as preferências compactas, busca curta, degradê de álbum opcional, modo ambiente em movimento lento e backup de configurações. O backup continua sem credenciais.
+- A tela Sobre informa o projeto e o colaborador, explica o código proprietário e oferece o aviso de licença e as licenças de terceiros.
+- Cache de capas, catálogo, filtros e composição trabalham fora da thread visual; a grade segue com carregamento sob demanda e chaves estáveis. Isso reduz trabalho durante a navegação, mas não registrei medição formal de FPS com profiler.
+- Cobre Connect ainda mostra a presença e a faixa atual da TV na conta; controle remoto do Mobile/Desktop e transferência da sessão continuam pendentes.
+- Validação: 28 testes unitários, lint e montagem do APK passaram com JDK 17. Instalada na Mi TV por ADB e confirmada como `versionCode=22`, `versionName=0.18.0-rc.1`.
+- APK debug/RC: 12.467.150 bytes; SHA-256 `26B23DC306A9E04C7D3B49AADFBADF00B0420D78426CE3F49A90CDA164E4CE04`. [Release 0.18.0-rc.1 no GitHub](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.18.0-rc.1).
+
+## 0.15.0-rc.1 — estado de reprodução compartilhado
+
+- A TV publica na presença da própria conta Cobre ID a faixa, artista, álbum e estado tocando/pausado; posição e duração são limitadas a valores válidos.
+- Mobile e Desktop exibem a faixa da TV na lista de aparelhos da conta quando ela está online. O estado é removido da visualização quando a TV fica offline.
+- O envio não inclui caminho do arquivo, token nem áudio. O Cobre Server armazena apenas os metadados permitidos e não retransmite música.
+- Validação local: 28 testes unitários, lint e montagem do APK passaram. APK de distribuição: `app/build/outputs/apk/debug/app-debug.apk`.
+- Publicação e instalação na TV foram solicitadas pelo usuário; a confirmação do pacote instalado será registrada após a instalação.
+
+## 0.14.0-rc.1 — Cobre Replay local
+
+- Adiciona uma página de resumo anual acessível pelo controle remoto: reproduções, tempo ouvido e rankings de artistas, álbuns e faixas.
+- O histórico é registrado localmente na TV e só conta sessões com pelo menos 30 segundos ouvidos. Mantém no máximo 2.000 registros e não guarda áudio, caminhos de arquivos, tokens ou credenciais.
+- A tela informa quando ainda não há dados e deixa claro que o resumo começa nesta versão; não inventa histórico anterior.
+- Biblioteca: filtro rápido por gênero aplicado junto à busca e à ordenação já existente.
+- Refinamento de TV: ícones da navegação e ações de busca/atualização menores, com botões um pouco mais compactos para reduzir ruído sem prejudicar o foco do controle.
+- Validação local concluída: 28 testes unitários, lint e montagem do APK passaram. A TV permanece na 0.12.0-rc.1, conforme pedido, para conferência pelo usuário.
+- APK debug/RC (12.835.464 bytes, SHA-256 `D6EB4AC18F573AFF59AE943A0D00BBF7FEB8EE308F7C40A1FAF0739A8319DF67`) publicado em [GitHub Releases](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.14.0-rc.1).
+
+## 0.11.0-rc.1 — player, diagnóstico de áudio e cache de capas
+
+- O player oculta automaticamente o painel quando a faixa não tem letra ou a busca está desativada.
+- Quando há letra, um botão no topo permite mostrar/ocultar sem sair da tela.
+- Ao ocultar as letras, a capa/vinil cresce e usa melhor a largura disponível.
+- Favoritos de álbuns: marque/desmarque pela página do álbum; a seção Favoritos fica na navegação e permanece salva no aparelho.
+- Checador de áudio acessível no player: reúne estado da faixa, codec/qualidade vindo do Desktop, saídas listadas pelo Android, volume do sistema e taxa/latência recente do stream.
+- Bip de teste opcional na saída de mídia; pausa e retoma a música automaticamente. O diagnóstico diferencia reprodução, buffer e problemas prováveis de rede sem afirmar passthrough/rota ativa que o Android não expõe.
+- Cache persistente de capas até 96 MB, com validade de 30 dias, além do cache em memória para reaberturas mais rápidas.
+- O diagnóstico não afirma qualidade/passthrough HDMI que o Android não expõe; codec e resolução exibidos são os dados do arquivo recebido do Desktop.
+- A reprodução continua usando o sink padrão de áudio; nenhuma alteração foi feita no caminho sonoro.
+- Validação local: testes unitários, lint e APK passaram. [Baixar o APK 0.11.0-rc.1 no GitHub](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.11.0-rc.1).
+## 0.10.0-rc.1 — fila visível e controlável na TV
+
+- O player em tela cheia agora abre a fila completa pelo botão dedicado.
+- Cada item mostra faixa, artista e álbum; o controle remoto permite tocar qualquer item, mover para cima/baixo e remover da fila.
+- A ordem e a reprodução são atualizadas pelo Media3 em tempo real. O estado “Tocando” destaca a faixa atual.
+- Mantido o caminho padrão de saída de áudio; esta versão não ativa o VU experimental que causou silêncio.
+- Validação: testes unitários e lint passaram na alteração, compilação final passou; fila instalada na Mi TV e ação “Descer” verificada pelo D-pad. [Release 0.10.0-rc.1 e APK](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.10.0-rc.1).
+# Histórico de versões — Cobre TV
+
+## 0.9.0-rc.1 — novo visual, mais próximo do Cobre Desktop
+
+- Nova interface minimalista para controle remoto: barra lateral (Álbuns, Artistas, Tocando agora, Configurações), capas circulares como no Desktop e barra de player fixa na parte de baixo.
+- Foco do D-pad mais claro: anel claro e leve aumento no item selecionado. Ao voltar de um álbum ou artista, a grade mantém a rolagem e o foco no item aberto.
+- Player em tela cheia: capa grande (ou vinil), título, “Próxima faixa / Faltam N faixas”, selo de qualidade e letra sincronizada sempre visível quando disponível. Com a barra de progresso em foco, ◀ ▶ voltam/avançam 10 s. Letras sem tempo rolam com ▲ ▼.
+- Álbum mais direto: Tocar, Aleatório e Sobre a banda, com lista de faixas que destaca a que está tocando. Nova aba Artistas e botão Aleatório para a biblioteca (até 300 faixas sorteadas).
+- Teclas de mídia do controle (tocar/pausar, próxima, anterior) funcionam com o app aberto.
+- Ícones Cobre desenhados no próprio app, sem depender de fonte instalada na TV. Player em tela cheia reúne capa ou vinil giratório, informações da faixa, letras disponíveis e controles grandes para D-pad.
+- Desempenho: capas passam a ter cache em memória e são reduzidas na decodificação; a tela deixou de ser recomposta inteira a cada 500 ms por causa do contador de tempo.
+- A capa e a cor de destaque agora acompanham a faixa atual (importante para a fila aleatória).
 - Testes unitários novos para agrupamento de artistas, sorteio, formatação de tempo e plural.
 - Saída de áudio mantida no sink padrão do Android Media3. Um processador PCM experimental do VU foi removido após causar silêncio durante a reprodução; a TV voltou a avançar a faixa com o caminho padrão e o usuário confirmou retorno do som. O modo VU não está disponível nesta versão.
 - `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram. APK instalado na Mi TV; biblioteca, detalhes do álbum, player e navegação por controle conferidos. [Release 0.9.0-rc.1 e APK](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.9.0-rc.1).
@@ -341,4 +423,3 @@ Esta versão ainda usa `FakeMusicSource`, não adiciona mídia ao ExoPlayer e n�
 - A biblioteca sugere um álbum do dia estável até a meia-noite local, com ação “Disco inteiro · sem pular”; a escolha permanece dentro da biblioteca local do Desktop.
 - Preferência do modo ambiente e tempo de espera são guardados no aparelho.
 - Testes unitários, lint e APK passaram localmente. [APK 0.13.0-rc.1 no GitHub](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.13.0-rc.1).
-
