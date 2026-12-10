@@ -71,4 +71,4 @@ jobs:
         run: |
           cp release/app-debug.apk "$RUNNER_TEMP/Cobre-TV-0.48.0-rc.1.apk"
           awk 'NR == 1 { print; next } /^## / { exit } { print }' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
-          gh release create v0.48.0-rc.1 "$RUNNER_TEMP/Cobre-TV-0.47.0-rc.1.apk"             --repo "$GITHUB_REPOSITORY"             --title "Cobre TV 0.47.0-rc.1"             --notes-file "$RUNNER_TEMP/release-notes.md"             --prerelease             --target "$GITHUB_SHA"
+          gh release create v0.48.0-rc.1 "$RUNNER_TEMP/Cobre-TV-0.48.0-rc.1.apk"             --repo "$GITHUB_REPOSITORY"             --title "Cobre TV 0.48.0-rc.1"             --notes-file "$RUNNER_TEMP/release-notes.md"             --prerelease             --target "$GITHUB_SHA"
