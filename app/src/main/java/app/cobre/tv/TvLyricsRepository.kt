@@ -125,9 +125,9 @@ internal object TvLyricsRepository {
                     val buffer = ByteArray(8_192)
                     var total = 0
                     while (true) {
-                        val remaining = deadline - System.currentTimeMillis()
-                        if (remaining <= 0) throw IOException("Busca LRCLIB excedeu o tempo limite")
-                        connection.readTimeout = minOf(4_500L, remaining).toInt()
+                        val readRemaining = deadline - System.currentTimeMillis()
+                        if (readRemaining <= 0) throw IOException("Busca LRCLIB excedeu o tempo limite")
+                        connection.readTimeout = minOf(4_500L, readRemaining).toInt()
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
