@@ -36,10 +36,32 @@ jobs:
             echo "::error title=Cobre TV Gradle failure::$details"
             exit "$build_status"
           fi
-      - name: Guardar APK de depuração
+      - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
           name: Cobre-TV-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  publicar:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publica Cobre TV 0.47.0-rc.1'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Baixar APK validado
+        uses: actions/download-artifact@v4
+        with:
+          name: Cobre-TV-debug
+          path: release
+      - name: Criar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp release/app-debug.apk "$RUNNER_TEMP/Cobre-TV-0.47.0-rc.1.apk"
+          awk 'NR == 1 { print; next } /^## / { exit } { print }' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          gh release create v0.47.0-rc.1 "$RUNNER_TEMP/Cobre-TV-0.47.0-rc.1.apk"             --repo "$GITHUB_REPOSITORY"             --title "Cobre TV 0.47.0-rc.1"             --notes-file "$RUNNER_TEMP/release-notes.md"             --prerelease             --target "$GITHUB_SHA"
