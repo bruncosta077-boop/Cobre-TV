@@ -408,6 +408,23 @@ class DesktopLibraryRepository(context: Context) {
         return bitmap
     }
 
+    /** Letra que o computador tem para a faixa. Chamar fora da thread da interface. */
+    fun loadLyrics(origin: String, trackId: Int, grantToken: String): String? {
+        if (origin.isBlank() || origin.startsWith("$TV_PHONE_SCHEME://") || grantToken.isBlank()) return null
+        val connection = (URL(trackUri(origin, trackId, "lyrics").toString()).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            useCaches = false
+            connectTimeout = 3_000
+            readTimeout = 26_000 // o computador pode estar consultando o LRCLIB
+            setRequestProperty("Authorization", "Bearer $grantToken")
+        }
+        return try {
+            val length = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
+            if (connection.responseCode != HttpURLConnection.HTTP_OK || length > MAX_LYRICS_BYTES) null
+            else JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }).optString("text")
+        } finally { connection.disconnect() }
+    }
+
     private suspend fun downloadCover(
         origin: String,
         trackId: Int,
@@ -551,6 +568,7 @@ class DesktopLibraryRepository(context: Context) {
         private const val CATALOG_CACHE_SCHEMA = 1
         private const val TEMP_CACHE_TTL_MS = 24L * 60 * 60 * 1000
         private const val MAX_COVER_BYTES = 4 * 1024 * 1024
+        private const val MAX_LYRICS_BYTES = 1_000_000L
         private const val COVER_CACHE_BYTES = 48 * 1024 * 1024
         private const val COVER_CACHE_TTL_MS = 90L * 24 * 60 * 60 * 1000
         private const val TOUCH_INTERVAL_MS = 60L * 60 * 1000

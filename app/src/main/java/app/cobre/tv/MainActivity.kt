@@ -1115,7 +1115,9 @@ private fun CobreTvContent(
     LaunchedEffect(showNowPlaying, lookupLyrics, currentTitle, currentArtist, currentAlbumTitle, trackIndex) {
         lyrics = null
         if (showNowPlaying && lookupLyrics && currentTitle.isNotBlank() && currentArtist.isNotBlank()) {
-            lyrics = TvLyricsRepository.load(currentArtist, currentTitle, currentAlbumTitle, currentTrack?.durationSeconds ?: 0L)
+            val lyricTrack = currentTrack?.takeIf { it.phoneKey == null }
+            lyrics = TvLyricsRepository.load(currentArtist, currentTitle, currentAlbumTitle, currentTrack?.durationSeconds ?: 0L,
+                lyricTrack?.let { track -> { desktopRepository.loadLyrics(libraryOrigin, track.id, coverGrantToken) } })
         }
     }
     LaunchedEffect(player) {
