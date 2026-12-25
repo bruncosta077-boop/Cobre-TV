@@ -99,6 +99,19 @@ class TvLibraryLogicTest {
         assertNull(albumOfTheDay(emptyList(), 20_000))
     }
 
+    @Test fun replayKeepsSongsWithTheSameTitleSeparatedByArtist() {
+        val now = System.currentTimeMillis()
+        val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        val replay = buildTvReplay(listOf(
+            TvListenRecord("Intro", "Band", "Debut", now, 60_000),
+            TvListenRecord("Intro", "band", "Debut", now, 60_000),
+            TvListenRecord("Intro", "Other", "Debut", now, 60_000),
+        ), year)
+        assertEquals(listOf(TvReplayRank("Intro", "Band", 2), TvReplayRank("Intro", "Other", 1)), replay.tracks)
+        assertEquals(listOf(2, 1), replay.albums.map { it.plays })
+        assertEquals(listOf(2, 1), replay.artists.map { it.plays })
+    }
+
     @Test fun replayAggregatesOnlySelectedYearAndRanksArtistsAlbumsAndTracks() {
         val calendar = java.util.Calendar.getInstance()
         val year = calendar.get(java.util.Calendar.YEAR)
