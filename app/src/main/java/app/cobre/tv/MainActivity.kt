@@ -119,6 +119,11 @@ class MainActivity : ComponentActivity() {
         }, Executor { command -> runOnUiThread(command) })
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        DesktopLibraryRepository.trimMemory(level)
+    }
+
     override fun onDestroy() {
         controllerFuture?.let(MediaController::releaseFuture)
         controllerFuture = null

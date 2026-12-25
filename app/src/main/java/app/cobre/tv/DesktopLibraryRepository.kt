@@ -587,7 +587,21 @@ class DesktopLibraryRepository(context: Context) {
         ) {
             override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
         }
+
+        /** Com o app fora da tela, as capas voltam do disco; a TV recupera a memória para o que está aberto. */
+        fun trimMemory(level: Int) {
+            val keep = tvCoverBytesToKeep(level, coverCache.maxSize()) ?: return
+            if (keep == 0) coverCache.evictAll() else coverCache.trimToSize(keep)
+        }
     }
+}
+
+/** Quanto do cache de capas manter para cada aviso de memória do Android; nulo quando não há nada a soltar. */
+internal fun tvCoverBytesToKeep(level: Int, maxBytes: Int): Int? = when {
+    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> 0
+    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> maxBytes / 4
+    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> maxBytes / 2
+    else -> null
 }
 
 private const val COVER_DISK_LIMIT = 2L * 1024 * 1024 * 1024
