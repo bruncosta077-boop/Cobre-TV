@@ -9,7 +9,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.io.IOException
-import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
 
 internal data class TvLyricLine(val atMs: Long?, val text: String)
@@ -18,86 +17,64 @@ internal data class TvLyrics(val lines: List<TvLyricLine>, val source: String, v
     fun activeLine(positionMs: Long): Int = lines.indexOfLast { it.atMs != null && it.atMs <= positionMs }
 }
 
-/** Optional LRCLIB lookup. Metadata is sent only to find lyrics; audio is never uploaded. */
+/** Letra do Desktop (arquivo .lrc, tags e a escolhida nele) ou, sem ela, do LRCLIB.
+ *  Só os dados da faixa são enviados para a busca; o áudio nunca sai da rede. */
 internal object TvLyricsRepository {
     private data class Cached(val time: Long, val value: TvLyrics?)
     private val cache = ConcurrentHashMap<String, Cached>()
 
-    suspend fun load(artist: String, title: String, album: String, durationSeconds: Long): TvLyrics? = withContext(Dispatchers.IO) {
-        if (artist.isBlank() || title.isBlank()) return@withContext null
-        val key = "${norm(artist)}|${norm(title)}|${norm(album)}|$durationSeconds"
-        cache[key]?.takeIf { System.currentTimeMillis() - it.time < if (it.value == null) NEGATIVE_TTL else CACHE_TTL }?.let { return@withContext it.value }
+    /** [desktop] consulta a letra no computador; computadores antigos não têm essa rota e respondem que não há. */
+    suspend fun load(artist: String, title: String, album: String, durationSeconds: Long,
+                     desktop: (suspend () -> String?)? = null): TvLyrics? = withContext(Dispatchers.IO) {
+        val answer = try { desktop?.invoke() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+        val own = answer?.takeIf(String::isNotBlank)
+        if (own != null && LyricsMatch.isSynced(own)) return@withContext parse(own, "Computador")
+        val online = if (artist.isBlank() || title.isBlank()) null else online(artist, title, album, durationSeconds)
+        if (own == null) return@withContext online
+        if (online?.synchronized == true && LyricsMatch.sameText(own, online.lines.joinToString("\n") { it.text })) online
+        else parse(own, "Computador")
+    }
+
+    private fun online(artist: String, title: String, album: String, durationSeconds: Long): TvLyrics? {
+        val key = "${LyricsMatch.plain(artist)}|${LyricsMatch.plain(title)}|${LyricsMatch.plain(album)}|$durationSeconds"
+        cache[key]?.takeIf { System.currentTimeMillis() - it.time < if (it.value == null) NEGATIVE_TTL else CACHE_TTL }?.let { return it.value }
         // Timeouts and rate limits must not become a cached "no lyrics" result.
-        val found = try {
-            fetch(artist, title, album, durationSeconds)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            return@withContext null
-        }
+        val found = try { fetch(artist, title, album, durationSeconds) } catch (_: Exception) { return null }
         cache[key] = Cached(System.currentTimeMillis(), found)
-        found
+        return found
     }
 
     private fun fetch(artist: String, title: String, album: String, duration: Long): TvLyrics? {
         val deadline = System.currentTimeMillis() + LOOKUP_BUDGET_MS
-        val params = linkedMapOf("artist_name" to artist, "track_name" to title)
-        if (album.isNotBlank()) params["album_name"] = album
-        if (duration > 0) params["duration"] = duration.toString()
-        val direct = request("https://lrclib.net/api/get?${query(params)}", deadline) as? JSONObject
-        selectLyricsRecord(listOfNotNull(direct), artist, title, album, duration)?.let { return best(it) }
-
-        val structured = request("https://lrclib.net/api/search?${query(mapOf(
-            "artist_name" to artist, "track_name" to title, "album_name" to album
-        ))}", deadline) as? JSONArray
-        structured?.let { selectLyricsRecord((0 until it.length()).mapNotNull(it::optJSONObject), artist, title, album, duration)?.let { chosen -> return best(chosen) } }
-
-        val broad = request("https://lrclib.net/api/search?${query(mapOf(
-            "q" to listOf(title, artist, album).filter(String::isNotBlank).joinToString(" ")
-        ))}", deadline) as? JSONArray ?: return null
-        val chosen = selectLyricsRecord((0 until broad.length()).mapNotNull(broad::optJSONObject), artist, title, album, duration) ?: return null
-        return best(chosen)
-    }
-
-    private fun best(json: JSONObject): TvLyrics? {
-        if (json.optBoolean("instrumental")) return TvLyrics(emptyList(), "LRCLIB", instrumental = true)
-        val raw = json.optString("syncedLyrics").takeIf(String::isNotBlank)
-            ?: json.optString("plainLyrics").takeIf(String::isNotBlank) ?: return null
-        return parse(raw)
-    }
-
-    internal fun parse(raw: String): TvLyrics? {
-        val stamp = Regex("\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?]")
-        val lines = buildList {
-            for (line in raw.lineSequence()) {
-                val matches = stamp.findAll(line).toList()
-                val text = line.replace(stamp, "").trim()
-                if (text.isBlank()) continue
-                if (matches.isEmpty()) {
-                    add(TvLyricLine(null, text))
-                    continue
-                }
-                for (match in matches) {
-                    val minutes = match.groupValues[1].toLongOrNull() ?: continue
-                    val seconds = match.groupValues[2].toLongOrNull() ?: continue
-                    if (seconds > 59) continue
-                    val fraction = match.groupValues[3]
-                    val millis = when (fraction.length) {
-                        1 -> (fraction.toLongOrNull() ?: 0) * 100
-                        2 -> (fraction.toLongOrNull() ?: 0) * 10
-                        else -> fraction.toLongOrNull() ?: 0
-                    }
-                    add(TvLyricLine((minutes * 60 + seconds) * 1_000 + millis.coerceIn(0, 999), text))
-                    if (size >= 2_000) break
-                }
-                if (size >= 2_000) break
+        val seconds = duration.toDouble()
+        val cleanTitle = LyricsMatch.cleanTitle(title)
+        val mainArtist = LyricsMatch.primaryArtist(artist)
+        val exact = linkedMapOf("artist_name" to artist, "track_name" to title)
+        if (album.isNotBlank()) exact["album_name"] = album
+        val rounded = kotlin.math.round(seconds).toLong()
+        if (rounded in 1..3_600) exact["duration"] = rounded.toString()
+        val found = mutableListOf<JSONObject>()
+        // A busca não prende ao álbum: a mesma gravação costuma estar cadastrada pela coletânea ou pelo single.
+        for (address in listOf("get?" + query(exact), "search?" + query(mapOf("track_name" to cleanTitle, "artist_name" to mainArtist)),
+            "search?" + query(mapOf("q" to "$cleanTitle $mainArtist")))) {
+            // Uma consulta que falha não esconde o que as anteriores acharam.
+            val answer = try { request("https://lrclib.net/api/$address", deadline) } catch (error: IOException) { if (found.isEmpty()) throw error else break }
+            when (answer) {
+                is JSONObject -> found += answer
+                is JSONArray -> for (i in 0 until answer.length()) answer.optJSONObject(i)?.let(found::add)
             }
-        }.withIndex()
-            .sortedWith(compareBy<IndexedValue<TvLyricLine>>({ it.value.atMs ?: Long.MAX_VALUE }, { it.index }))
-            .map { it.value }
-            .take(2_000)
-        return lines.takeIf(List<TvLyricLine>::isNotEmpty)?.let { TvLyrics(it, "LRCLIB") }
+            val best = LyricsMatch.select(found, artist, title, album, seconds) ?: continue
+            if (best.optBoolean("instrumental") || LyricsMatch.usableSync(best, seconds)) return lyricsOf(best, seconds)
+        }
+        return LyricsMatch.select(found, artist, title, album, seconds)?.let { best -> lyricsOf(best, seconds) }
     }
+
+    private fun lyricsOf(json: JSONObject, seconds: Double): TvLyrics? =
+        if (json.optBoolean("instrumental")) TvLyrics(emptyList(), "LRCLIB", instrumental = true)
+        else LyricsMatch.textOf(json, seconds)?.let { parse(it) }
+
+    internal fun parse(raw: String, source: String = "LRCLIB"): TvLyrics? =
+        LyricsMatch.parse(raw).map { (time, line) -> TvLyricLine(time, line) }.takeIf { it.isNotEmpty() }?.let { TvLyrics(it, source) }
 
     private fun request(address: String, deadline: Long): Any? {
         repeat(2) { attempt ->
@@ -142,43 +119,9 @@ internal object TvLyricsRepository {
         throw IOException("LRCLIB continua limitando a busca")
     }
 
-    private fun selectLyricsRecord(records: List<JSONObject>, artist: String, title: String, album: String, duration: Long): JSONObject? {
-        return records.asSequence().take(20).mapNotNull { record ->
-            if (!record.optBoolean("instrumental") && record.optString("syncedLyrics").isBlank() && record.optString("plainLyrics").isBlank()) return@mapNotNull null
-            val titleScore = tokenSimilarity(title, record.optString("trackName"))
-            val artistScore = tokenSimilarity(artist, record.optString("artistName"))
-            if (titleScore < .55 || artistScore < .40) return@mapNotNull null
-            var score = titleScore * .58 + artistScore * .34
-            if (album.isNotBlank() && record.optString("albumName").isNotBlank()) score += tokenSimilarity(album, record.optString("albumName")) * .08
-            else if (album.isNotBlank()) score += .04
-            val foundDuration = record.optDouble("duration", -1.0)
-            if (duration > 0 && foundDuration > 0) {
-                val difference = kotlin.math.abs(foundDuration - duration.toDouble())
-                score += when { difference <= 3 -> .04; difference <= 12 -> .02; difference > 45 -> -.08; else -> 0.0 }
-            }
-            if (record.optString("syncedLyrics").isNotBlank()) score += .005
-            record to score.coerceIn(0.0, 1.0)
-        }.filter { it.second >= .72 }.maxByOrNull { it.second }?.first
-    }
-
     private fun query(values: Map<String, String>) = values.entries.joinToString("&") {
         "${URLEncoder.encode(it.key, Charsets.UTF_8.name())}=${URLEncoder.encode(it.value, Charsets.UTF_8.name())}"
     }
-    private fun normalizedTokens(value: String): List<String> = Normalizer.normalize(value.trim().lowercase(), Normalizer.Form.NFKD)
-        .replace(Regex("\\p{Mn}+"), "")
-        .replace(Regex("\\s*[\\[(][^\\])]*(?:remaster(?:ed)?|radio edit|single version|album version|deluxe edition)[^\\])]*[\\])]", RegexOption.IGNORE_CASE), " ")
-        .replace(Regex("\\b(feat(?:uring)?|ft)\\.?\\s+.*$", RegexOption.IGNORE_CASE), " ")
-        .split(Regex("[^\\p{L}\\p{N}]+")).filter(String::isNotBlank)
-
-    private fun norm(value: String) = normalizedTokens(value).joinToString("")
-
-    private fun tokenSimilarity(left: String, right: String): Double {
-        val a = normalizedTokens(left).toSet()
-        val b = normalizedTokens(right).toSet()
-        if (a.isEmpty() || b.isEmpty()) return 0.0
-        return 2.0 * a.intersect(b).size / (a.size + b.size)
-    }
-
     private const val CACHE_TTL = 12 * 60 * 60 * 1_000L
     private const val NEGATIVE_TTL = 30 * 60 * 1_000L
     private const val MAX_RESPONSE_BYTES = 1_000_000

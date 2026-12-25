@@ -7,8 +7,16 @@ Player para Android TV e Google TV, com interface feita para controle remoto. A 
 **Versão atual: 0.48.0-rc.1 (pré-lançamento)**
 
 - [Baixar APK da release](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.48.0-rc.1)
-- [Notas completas](CHANGELOG.md)
+- [Notas completas](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 - [Registro de validações e pendências](docs/REGISTRO-DE-TRABALHO.md)
+
+## Pronto no código, ainda sem APK
+
+- **Letras:** a TV mostra a mesma letra do Desktop 3.45.0 e, sem ela, prefere a sincronizada do LRCLIB.
+- **Memória:** fora da tela, as capas são liberadas para o sistema.
+- **Ordem e Replay:** gêneros e playlists em ordem alfabética do português; o Replay soma as audições do mesmo artista.
+
+O próximo APK depende da chave de assinatura. Veja o [roadmap](ROADMAP.md).
 
 ## Recursos
 
