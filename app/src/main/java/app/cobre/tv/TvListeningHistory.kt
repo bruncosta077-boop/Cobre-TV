@@ -73,7 +73,7 @@ internal fun buildTvReplay(records: List<TvListenRecord>, year: Int): TvReplaySu
         java.util.Calendar.getInstance().apply { timeInMillis = record.playedAtMs }.get(java.util.Calendar.YEAR) == year
     }
     fun rank(keyOf: (TvListenRecord) -> String, artistOf: (TvListenRecord) -> String = { "" }): List<TvReplayRank> =
-        yearRecords.groupBy { keyOf(it).trim().lowercase() }.mapNotNull { (_, group) ->
+        yearRecords.groupBy { keyOf(it).trim().lowercase() to artistOf(it).trim().lowercase() }.mapNotNull { (_, group) ->
             val representative = group.firstOrNull { keyOf(it).isNotBlank() } ?: return@mapNotNull null
             TvReplayRank(keyOf(representative), artistOf(representative), group.size)
         }.sortedWith(compareByDescending<TvReplayRank> { it.plays }.thenBy { it.name.lowercase() }).take(5)

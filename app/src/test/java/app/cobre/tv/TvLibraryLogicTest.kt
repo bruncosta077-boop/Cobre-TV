@@ -82,11 +82,34 @@ class TvLibraryLogicTest {
             index.find("", AlbumSort.Year, "Todos").albums.map { it.id })
     }
 
+    @Test fun genreFilterSortsAccentsAlphabeticallyWithoutDroppingSimilarNames() {
+        val albums = listOf("Samba", "Ópera", "jazz", "Forró", "Forro", "Árabe").mapIndexed { i, genre ->
+            DesktopAlbum("$i", "Album $i", "Band", listOf(track(i).copy(genre = genre)))
+        }
+        val genres = TvBrowseIndex(albums).genres
+        assertEquals(listOf("Todos", "Árabe"), genres.take(2))
+        assertEquals(setOf("Forró", "Forro"), genres.subList(2, 4).toSet())
+        assertEquals(listOf("jazz", "Ópera", "Samba"), genres.drop(4))
+    }
+
     @Test fun albumOfTheDayIsStableForDayAndUsesOnlyLibraryAlbums() {
         val albums = listOf(album("a", "Band A", 1970, 1), album("b", "Band B", 1980, 2), album("c", "Band C", 1990, 3))
         assertEquals(albumOfTheDay(albums, 20_000), albumOfTheDay(albums, 20_000))
         assertTrue(albumOfTheDay(albums, 20_000) in albums)
         assertNull(albumOfTheDay(emptyList(), 20_000))
+    }
+
+    @Test fun replayKeepsSongsWithTheSameTitleSeparatedByArtist() {
+        val now = System.currentTimeMillis()
+        val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        val replay = buildTvReplay(listOf(
+            TvListenRecord("Intro", "Band", "Debut", now, 60_000),
+            TvListenRecord("Intro", "band", "Debut", now, 60_000),
+            TvListenRecord("Intro", "Other", "Debut", now, 60_000),
+        ), year)
+        assertEquals(listOf(TvReplayRank("Intro", "Band", 2), TvReplayRank("Intro", "Other", 1)), replay.tracks)
+        assertEquals(listOf(2, 1), replay.albums.map { it.plays })
+        assertEquals(listOf(2, 1), replay.artists.map { it.plays })
     }
 
     @Test fun replayAggregatesOnlySelectedYearAndRanksArtistsAlbumsAndTracks() {

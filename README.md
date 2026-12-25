@@ -19,19 +19,33 @@ Player para Android TV e Google TV, com interface feita para controle remoto. A 
 - Preferências e backup local. Credenciais, tokens e sessões permanecem protegidos no Android Keystore.
 - As notas são exibidas na área **Preferências → Sobre e atualizações**. O Android pede confirmação antes de instalar o APK.
 
+Requer Android 6.0 ou posterior.
+
+## Ecossistema Cobre
+
+| Aplicativo | Papel |
+| --- | --- |
+| [Cobre Desktop](https://github.com/bruncosta077-boop/Cobre) | Biblioteca e reprodução no Windows; compartilha o áudio com aparelhos autorizados. |
+| [Cobre Server](https://github.com/bruncosta077-boop/Cobre-Server) | Conta Cobre ID, autorização, presença e Connect. Não armazena nem retransmite áudio. |
+| [Cobre Mobile](https://github.com/bruncosta077-boop/Cobre-Mobile) | Player Android para as músicas do celular e do Desktop. |
+| **Cobre TV** (este repositório) | Player para Android TV e Google TV. |
+
 ## Assinatura do APK
 
 A release 0.48.0-rc.1 é um pré-lançamento criado pelo GitHub Actions. O APK é gerado com assinatura de depuração do CI e pode não atualizar por cima da instalação existente na TV. A chave antiga de distribuição não foi encontrada. Não desinstale o app: isso apagaria os dados. Nenhum APK foi instalado na TV nesta atualização.
 
 ## Compilar
 
-Requer JDK 17 e Android SDK:
+Requer JDK 17 e Android SDK. Para testar e gerar um APK de depuração:
 
 ```powershell
-.gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:testDebugUnitTest
+.\gradlew.bat :app:assembleDebug
 ```
 
-Esse comando gera um APK de depuração; ele não é o APK assinado da release.
+No Linux e no macOS, use `./gradlew`. O APK sai em `app/build/outputs/apk/debug/`.
+
+O APK gerado usa a chave de depuração do seu computador, diferente da usada no APK da release; um não atualiza o outro por cima.
 
 ## Licença
 
