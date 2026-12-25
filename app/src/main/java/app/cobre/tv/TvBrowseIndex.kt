@@ -23,7 +23,9 @@ internal class TvBrowseIndex(val source: List<DesktopAlbum>) {
             }, genres)
         }
     }
-    val genres: List<String> = listOf("Todos") + genreNames.toSortedMap().values
+    val genres: List<String> = listOf("Todos") + tvLibraryCollator().let { alphabet ->
+        genreNames.values.sortedWith(Comparator<String> { a, b -> alphabet.compare(a, b) })
+    }
     private val orders = mutableMapOf<AlbumSort, List<Entry>>()
 
     @Synchronized

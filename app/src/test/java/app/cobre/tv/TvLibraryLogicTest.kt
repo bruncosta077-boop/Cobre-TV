@@ -82,6 +82,16 @@ class TvLibraryLogicTest {
             index.find("", AlbumSort.Year, "Todos").albums.map { it.id })
     }
 
+    @Test fun genreFilterSortsAccentsAlphabeticallyWithoutDroppingSimilarNames() {
+        val albums = listOf("Samba", "Ópera", "jazz", "Forró", "Forro", "Árabe").mapIndexed { i, genre ->
+            DesktopAlbum("$i", "Album $i", "Band", listOf(track(i).copy(genre = genre)))
+        }
+        val genres = TvBrowseIndex(albums).genres
+        assertEquals(listOf("Todos", "Árabe"), genres.take(2))
+        assertEquals(setOf("Forró", "Forro"), genres.subList(2, 4).toSet())
+        assertEquals(listOf("jazz", "Ópera", "Samba"), genres.drop(4))
+    }
+
     @Test fun albumOfTheDayIsStableForDayAndUsesOnlyLibraryAlbums() {
         val albums = listOf(album("a", "Band A", 1970, 1), album("b", "Band B", 1980, 2), album("c", "Band C", 1990, 3))
         assertEquals(albumOfTheDay(albums, 20_000), albumOfTheDay(albums, 20_000))
